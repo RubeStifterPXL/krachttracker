@@ -1,0 +1,142 @@
+# CLAUDE.md — Persoonlijke Krachttracker + Claude-connector
+
+## Goal
+Een persoonlijke PWA (alleen voor Rube) om krachttraining te loggen met automatische
+gewichtssuggesties per set (double progression), plus lichaamsgewicht met fase-labels,
+omtrekmetingen en een supplement-batchcalculator. Inclusief een remote MCP-server zodat
+Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
+
+## Context
+- 1 gebruiker. Traint 4x/week kracht, 1–2 sets per oefening, meestal tot volledig falen.
+- Traint een oefening vrijwel nooit meerdere keren per week.
+- Focus op vorige reps leidde tot form breakdown → logscherm toont bewust geen vorige reps.
+- Lopen loopt via Strava → NIET in deze app.
+- Voeding → NIET in deze app (eet dagelijks hetzelfde).
+- Foto's blijven lokaal op de gsm → NIET in deze app.
+- Gebruik vooral op gsm in de gym, vaak slecht bereik (kelderzaal).
+
+## Decisions already made
+### Stack (alles gratis plan)
+- Frontend: PWA (React + Vite + TypeScript), te installeren op beginscherm, dark mode standaard.
+- Hosting: Cloudflare Pages (frontend) + Cloudflare Workers (API + MCP-server).
+- Database: Cloudflare D1 (SQLite). Back-up: wekelijkse cron-export (JSON) naar Cloudflare R2.
+- Offline-first: logs eerst in IndexedDB (bv. Dexie), sync-queue naar API zodra er verbinding is.
+- Auth app: passkey (WebAuthn), sessie 1 jaar geldig. Maar 1 account, registratie daarna dicht.
+- Auth MCP: OAuth (bv. @cloudflare/workers-oauth-provider), redirect URI
+  https://claude.ai/api/mcp/auth_callback. Geen authless endpoint.
+
+### Kracht — structuur
+- Oefeningenbibliotheek + eigen oefeningen. Per oefening:
+  * increment_kg (bv. 1 / 1,25 / 2 / 2,5 / 5)
+  * primaire + secundaire spiergroepen
+  * aantal sets (1 of 2, uitbreidbaar)
+  * rep-range: standaard 1 range voor alle sets (bv. 6–10), OPTIONEEL per set een eigen
+    range (bv. S1 6–8, S2 8–12). Toggle in de UI: "zelfde range voor alle sets" aan/uit.
+- Trainingsschema's als sjabloon (bv. 4-daagse split) = lijst van oefeningen per dag.
+- Progressie wordt bijgehouden PER OEFENING (globaal, ongeacht in welk sjabloon ze staat)
+  en PER SETNUMMER.
+- Set loggen: gewicht (kg), reps, RIR (OPTIONEEL, mag leeg), notitie per set.
+- Snelle +/- knoppen voor gewicht (stap = increment_kg van die oefening) en reps (stap 1).
+- GEEN rusttimer, GEEN deload-detectie, GEEN 1RM-schatting.
+
+### Kracht — progressieregels (per oefening, per setnummer, geteld in SESSIES, niet weken)
+- Elke set heeft een eigen doelgewicht en gebruikt de rep-range die voor dat setnummer geldt
+  (eigen range indien ingesteld, anders de standaardrange van de oefening).
+- reps > rep_max → volgend doel = gewicht + increment_kg.
+- rep_min ≤ reps ≤ rep_max → zelfde gewicht.
+- Verlagen: als in de laatste 3 sessies OP HET HUIDIGE DOELGEWICHT minstens 2 keer
+  reps < rep_min → volgend doel = gewicht − increment_kg.
+- Teller missers reset bij: elke gewichtswijziging (omhoog of omlaag) EN bij een wijziging
+  van de rep-range van die set.
+- Een gewijzigde rep-range geldt vanaf de volgende sessie.
+- GEEN cap tussen sets: doel set 2 mag hoger worden dan doel set 1.
+- Een overgeslagen sessie telt niet mee (alleen gelogde sessies).
+- Logscherm toont ALLEEN "doelgewicht · rep_min–rep_max" per set (bv. "S1 32 kg · 6–10").
+  Vorige reps NIET op het logscherm; wel zichtbaar in de historie van de oefening
+  (gewichten + reps van voorbije sessies).
+
+### Kracht — statistieken
+- PR's per exact aantal reps per oefening (zwaarste gewicht bij 1, 2, ... reps).
+- Volume per spiergroep per week = aantal harde sets (primaire spiergroep 1, secundaire 0,5).
+
+### Lichaam
+- Dagelijks gewicht (kg) met 7-daags voortschrijdend gemiddelde + grafiek.
+- Fase-labels: bulk/cut met startdatum (+ optioneel doelgewicht), zichtbaar als gekleurde
+  zones in de gewichtsgrafiek. Gewichtsverandering per week sinds start fase berekend.
+- Omtrekmetingen (taille, borst, armen, ... uitbreidbaar) + grafiek.
+
+### Supplement-batchcalculator
+- Formule = lijst ingrediënten met gram per portie. Portiegewicht = SOM van ingrediënten.
+- Input: gewenst (ongeveer) totaalgewicht van de mengeling in gram (bv. 300 g).
+- Berekening: porties = ROUND(totaal_g / portie_g) (afronden naar dichtstbijzijnde geheel getal,
+  minimum 1). Geen volume/dichtheid nodig.
+- Output: aantal porties, werkelijk totaalgewicht, gram per ingrediënt
+  (1 decimaal, voor 0,1 g-weegschaal).
+- Formules opslaan en hergebruiken.
+- Testgeval: 10 / 3,2 / 2,5 / 1,8 g per portie, doel 300 g
+  → portie 17,5 g, 300 / 17,5 = 17,14 → 17 porties, totaal 297,5 g;
+    citrulline malaat 170,0 g, beta-alanine 54,4 g, taurine 42,5 g, tyrosine 30,6 g.
+
+### MCP-server (tools)
+- get_workouts(van, tot), get_exercise_history(oefening), get_next_targets(sjabloon-dag)
+- log_workout / log_set, create_or_update_template
+- create_exercise / update_exercise (incl. rep-range per oefening of per set, increment)
+- get_bodyweight(van, tot) incl. 7-daags gemiddelde, log_bodyweight
+- get_measurements, log_measurement
+- get_phases, set_phase(bulk|cut, startdatum, doelgewicht?)
+- get_weekly_volume(week), get_prs(oefening)
+- calculate_batch(formule, totaal_g)
+
+### Overig
+- Export van alle data als CSV en JSON.
+- Eenheden: kg en gram; decimaal met komma in de UI.
+
+## Constraints
+- €0 hosting (Cloudflare free tier). Geen betaalde API's, geen Claude API-calls vanuit de app.
+- Alles in TypeScript. Eén repo (monorepo: /web, /worker).
+- Progressielogica en batchcalculator als pure functies in een aparte module
+  (testbaar, gedeeld door web + worker).
+- Mobiel eerst: grote knoppen, met één duim te bedienen.
+- Geen gevoelige data in logs. Secrets via wrangler secrets.
+
+## Where
+- Lokale projectmap (nieuw), deploy via Wrangler naar Cloudflare.
+
+## Done when
+- PWA geïnstalleerd op gsm, 1x ingelogd met passkey, blijft ingelogd.
+- Workout volledig offline te loggen; synct automatisch bij verbinding.
+- Unit tests progressie slagen, minstens:
+  * Range 6–10, stap 2: S1 30×11 / S2 30×8 → doelen 32 / 30.
+  * Daarna 32×8 / 30×10 → 32 / 30. Daarna 32×9 / 30×11 → 32 / 32.
+  * 32×5, 32×6, 32×5 → doel 30. En 32×5, 32×5 → doel 30.
+  * Teller reset na gewichtswijziging.
+  * Teller reset na wijziging rep-range; nieuwe range pas actief vanaf volgende sessie.
+  * Aparte range per set: S1 6–8, S2 8–12; S1 30×9 / S2 30×11 → doelen 32 / 30.
+  * Geen cap: S2 mag een hoger doel krijgen dan S1.
+  * Zelfde oefening in twee sjablonen → gedeelde progressie.
+- PR's per reps en volume per spiergroep correct (unit tests).
+- Batchcalculator haalt het testgeval hierboven (inclusief ROUND naar 17).
+- Fase-zones zichtbaar in gewichtsgrafiek; gewichtsverandering/week per fase klopt.
+- Connector toegevoegd in claude.ai via Customize > Connectors, OAuth werkt, en Claude kan
+  "wat is mijn doelgewicht voor bench volgende sessie?" en "ligt mijn cut op schema?"
+  correct beantwoorden.
+- Wekelijkse back-up naar R2 draait (cron) en een restore is één keer getest.
+## Aanvullende beslissingen (2026-11-14)
+- Afwijkend gewicht: progressie rekent met het ECHT gelogde gewicht; elke gewichtswijziging
+  reset de misser-teller.
+- Hosting: één Cloudflare Worker met static assets (GEEN Pages). PWA, API, MCP en cookie op
+  dezelfde origin.
+- Volume-week: ISO-week ma–zo, berekend in Europe/Brussels (niet UTC).
+- Een oefening mag max. 1x per sessie voorkomen (v1); validatie in /core én API.
+- Progressie (doelgewicht, misser-teller, actieve range) is een PURE functie over de
+  sethistorie; geen opgeslagen afgeleide toestand in D1. Elke gelogde set bewaart een
+  snapshot van de rep-range die toen gold. Resultaat onafhankelijk van sync-volgorde en
+  dubbele sync (dedup op client-UUID).
+- Passkeys: liefst 2 registreren. Herstelpad: script/wrangler-secret dat registratie
+  één keer opnieuw opent.
+- MCP-spike (OAuth + 1 dummy-tool, getest in claude.ai) vóór de PWA-fase.
+- Bouwvolgorde: zie BOUWPLAN.md.
+- Passkeys: meerdere passkeys per account ondersteund; registreer er minstens 2
+  (gsm + laptop) vóór de registratie sluit. reopen-registration blijft enkel als noodpad.
+- De eenmalige herstelcode wordt alleen GEHASHT opgeslagen (bv. SHA-256) en nooit gelogd.
+- Package manager: npm workspaces (pnpm is niet geïnstalleerd).

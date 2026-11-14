@@ -1,0 +1,31 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "fitnesstracker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // PWA (static assets), API en (fase 3b) MCP/OAuth op dezelfde origin.
+  // De assets-map wordt door @cloudflare/vite-plugin ingevuld bij de build van /web.
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fitnesstracker",
+      // Lokale placeholder; echte id invullen bij de eerste deploy (fase 3b).
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "fitnesstracker-backups" }],
+
+  // Wekelijkse back-up: maandag 03:00 UTC (= 04:00/05:00 Brussel).
+  "triggers": { "crons": ["0 3 * * 1"] },
+
+  "observability": { "enabled": true },
+}

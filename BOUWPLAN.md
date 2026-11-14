@@ -1,0 +1,121 @@
+# Bouwplan — Persoonlijke Krachttracker + Claude-connector
+
+Zie CLAUDE.md voor de volledige specificatie. Dit bestand beschrijft de bouwvolgorde.
+Elke fase eindigt met een testbaar resultaat (✅).
+
+## Architectuurprincipes (vastgelegd 2026-11-14)
+- **Eén Worker met static assets** (geen Pages): PWA, REST-API en MCP op dezelfde origin;
+  sessiecookie `SameSite=Strict`, `HttpOnly`, `Secure`, geen CORS.
+- **Progressie is afgeleid, nooit opgeslagen.** Doelgewicht, misser-teller en actieve
+  rep-range zijn de uitkomst van een pure functie over de sethistorie van een oefening.
+  D1 bewaart alleen feiten (gelogde sets + config). Client (offline) en Worker draaien
+  dezelfde `/core`-code → identiek resultaat.
+- **Range-snapshot per gelogde set:** elke set bewaart de `rep_min`/`rep_max` die voor die
+  sessie gold. Zo kan de pure functie een range-wijziging detecteren (→ teller reset) en
+  geldt een nieuwe range vanzelf pas vanaf de volgende sessie.
+- **Deterministische volgorde:** historie sorteren op (sessiedatum lokaal, sessie-starttijd,
+  sessie-UUID). Sync-volgorde maakt dus niet uit; dedup op client-UUID maakt dubbele sync
+  onschadelijk.
+- **Tijd:** timestamps in UTC opgeslagen; datum- en weekberekeningen (ISO-week ma–zo) in
+  `Europe/Brussels`.
+- **Afwijkend gewicht:** progressie rekent met het écht gelogde gewicht; elke
+  gewichtswijziging t.o.v. de vorige sessie reset de misser-teller.
+- **Oefening max. 1x per sessie** (v1): validatie in `/core` én API.
+
+---
+
+## Fase 0 — Monorepo-fundament — AFGEROND 2026-11-14
+- npm workspaces: `/core` (pure TS), `/worker`, `/web` (React + Vite + TS, PWA).
+- TypeScript 6.0 strict (typescript-eslint ondersteunt TS 7 nog niet), Vitest, ESLint,
+  Prettier. Git init.
+- `wrangler.jsonc`: Worker met static assets, D1-binding, R2-binding, cron-trigger.
+- Dev: de Worker draait via `@cloudflare/vite-plugin` binnen de Vite-devserver (één origin).
+- ✅ `npm test` en `npm run dev` draaien lokaal.
+
+## Fase 1 — Kernlogica in `/core` (test-first) — AFGEROND 2026-11-14
+- `nextTargets(exerciseConfig, history)` — pure functie, per setnummer:
+  doelgewicht, actieve range, misser-teller.
+- Validatie: oefening max. 1x per sessie.
+- PR's per exact aantal reps; volume per spiergroep per ISO-week (Europe/Brussels),
+  primair 1 / secundair 0,5.
+- Batchcalculator (ROUND, min. 1 portie, 1 decimaal).
+- 7-daags voortschrijdend gemiddelde; gewichtsverandering/week per fase.
+- Decimale invoer: parser accepteert `,` en `.`.
+- ✅ Alle testgevallen uit CLAUDE.md "Done when", plus:
+  - afwijkend gewicht gelogd → progressie op gelogd gewicht, teller reset;
+  - zelfde historie in willekeurige (geschudde) volgorde → identiek resultaat;
+  - dubbele sets (zelfde UUID) → identiek resultaat;
+  - weekgrens: zondag 23:30 Brussel telt in die week; maandag 00:30 Brussel (in UTC nog
+    zondag) telt al in de volgende week;
+  - tweede keer dezelfde oefening in een sessie → validatiefout.
+
+### Keuzes in fase 1 die niet letterlijk in CLAUDE.md staan
+- **Geen historie voor een set** → doel = `startWeightKg` van de oefening, anders geen doel
+  (logscherm toont "S1 — · 6–10" en je kiest zelf). Geldt ook voor een set die later is
+  toegevoegd.
+- **Genegeerde verlaging/verhoging:** na elke verhoging of verlaging door de regels begint
+  de misser-teller opnieuw, ook als je daarna toch hetzelfde gewicht logt.
+- **Harde set** = elke gelogde set met ≥ 1 rep. Staat een spiergroep bij een oefening zowel
+  primair als secundair, dan telt ze 1 (niet 1,5).
+- **PR bij gelijk gewicht:** de vroegste set houdt het PR.
+- **Tempo per fase:** (7-daags gemiddelde op de laatste meting − 7-daags gemiddelde op de
+  eerste meting in de fase) / dagen × 7; pas vanaf 7 dagen data. "Op schema" = het
+  gemiddelde beweegt in de richting van de fase; met doelgewicht ook weken-tot-doel.
+- **Bewerkte set:** zelfde id, nieuwste `updatedAt` wint. Verwijderen (tombstones) volgt in
+  fase 2.
+- **Decimale invoer:** `,` en `.` zijn allebei decimaalteken; duizendtalscheiding wordt
+  geweigerd ("1.234,5" is ongeldig).
+
+## Fase 2 — Datamodel + API (Worker + D1)
+- D1-migraties: exercises (+ range per set), templates, template_days, sessions, sets
+  (incl. range-snapshot), bodyweight, phases, measurements, formulas.
+  Geen tabel voor afgeleide progressie.
+- REST-endpoints die `/core` aanroepen; sync-endpoint met idempotente upserts op client-UUID.
+- Seed: basis-oefeningenbibliotheek.
+- ✅ API lokaal getest met Postman CLI (collection in repo), incl. dubbele sync.
+
+## Fase 3 — Auth (passkey)
+- WebAuthn via `@simplewebauthn/server` + `/browser`.
+- Meerdere passkeys per account. Registratie blijft open tot er **minstens 2** passkeys
+  zijn (gsm + laptop) en wordt dan expliciet gesloten.
+- **Noodpad:** script `npm run reopen-registration` genereert een eenmalige herstelcode,
+  slaat alleen de **SHA-256-hash** op in D1 (nooit de code zelf, nooit gelogd) en toont de
+  code één keer in jouw terminal. Code vervalt na gebruik of na 15 min.
+- Sessiecookie 1 jaar.
+- ✅ Lokaal: 2 passkeys registreren, registratie dicht, herstelscript heropent één keer.
+
+## Fase 3b — MCP-spike (vóór fase 4)
+- `@cloudflare/workers-oauth-provider` in dezelfde Worker; authorize-pagina vereist de
+  passkey-sessie uit fase 3 (geen wegwerp-login nodig).
+- 1 dummy-tool (bv. `ping` → servertijd + aantal oefeningen).
+- Eerste deploy naar Cloudflare (`wrangler login` doe jij zelf).
+- ✅ Connector toegevoegd in claude.ai (Customize > Connectors), OAuth-flow werkt,
+  Claude kan `ping` aanroepen.
+
+## Fase 4 — PWA: kracht loggen, offline-first
+- Service worker (app-shell precache), Dexie + sync-queue (retry met backoff).
+- Logscherm: per set "S1 32 kg · 6–10", invoer gewicht/reps/RIR(opt.)/notitie,
+  grote +/– (stap = increment_kg / 1 rep). Geen vorige reps.
+- Beheer oefeningen (toggle "zelfde range voor alle sets") en sjablonen.
+- Historie per oefening, PR's, weekvolume. Dark mode standaard.
+- ✅ Volledige workout in vliegtuigmodus gelogd, synct automatisch; doelen offline
+  identiek aan server.
+
+## Fase 5 — Lichaam, supplementen, export
+- Dagelijks gewicht + 7-daags gemiddelde + grafiek met bulk/cut-zones; fase-instellingen.
+- Omtrekmetingen (uitbreidbaar) + grafiek.
+- Batchcalculator-UI met opgeslagen formules.
+- Export CSV + JSON, en import daarvan.
+- ✅ Gewicht en metingen loggen; grafieken tonen correct 7-daags gemiddelde;
+  export CSV/JSON is opnieuw te importeren (round-trip identiek);
+  invoer accepteert `,` en `.`.
+
+## Fase 6 — Volledige MCP-toolset
+- Alle tools uit CLAUDE.md, op dezelfde `/core` + D1-laag.
+- ✅ Claude beantwoordt correct "wat is mijn doelgewicht voor bench volgende sessie?"
+  en "ligt mijn cut op schema?".
+
+## Fase 7 — Back-up, productie, oplevering
+- Wekelijkse cron: volledige JSON-export naar R2 (zelfde formaat als fase 5-export).
+- Restore-script, één keer echt getest op een lege D1.
+- PWA installeren op gsm; "Done when"-checklist afwerken.

@@ -1,0 +1,11 @@
+{
+  "name": "@fit/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure domeinlogica (progressie, statistieken, batchcalculator), gedeeld door web en worker.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false
+}

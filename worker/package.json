@@ -1,0 +1,13 @@
+{
+  "name": "@fit/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fit/core": "*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261114.1",
+    "wrangler": "4.162.0"
+  }
+}
