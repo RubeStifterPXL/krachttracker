@@ -19,7 +19,13 @@ export interface SyncResult {
   cursor: number;
   fullResync: boolean;
   results: Partial<Record<EntityName, { applied: string[]; ignored: string[] }>>;
-  rejected: { entity: EntityName; index: number; id: string | null; issues: { code: string }[] }[];
+  rejected: {
+    entity: EntityName;
+    index: number;
+    id: string | null;
+    reason: 'validation' | 'clock';
+    issues: { code: string }[];
+  }[];
   changes: Record<EntityName, any[]>;
 }
 

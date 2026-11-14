@@ -18,10 +18,20 @@ export interface SyncRequest {
   readonly changes: Partial<Record<EntityName, unknown[]>>;
 }
 
+/**
+ * Waarom een rij geweigerd werd:
+ *  - 'clock'      → updated_at/deleted_at ligt te ver in de toekomst. De client corrigeert de
+ *                   tijd en synct de rij opnieuw.
+ *  - 'validation' → de inhoud is ongeldig en wordt nooit aanvaard. De client toont de rij
+ *                   in een zichtbare foutenlijst; ze verdwijnt nooit stil.
+ */
+export type RejectReason = 'validation' | 'clock';
+
 export interface RejectedRow {
   readonly entity: EntityName;
   readonly index: number;
   readonly id: string | null;
+  readonly reason: RejectReason;
   readonly issues: readonly ValidationIssue[];
 }
 
@@ -106,12 +116,18 @@ export async function runSync(
     input.forEach((raw, index) => {
       const parsed = parseRow(entity, raw);
       if (!parsed.ok) {
-        rejected.push({ entity, index, id: parsed.id, issues: parsed.issues });
+        rejected.push({
+          entity,
+          index,
+          id: parsed.id,
+          reason: 'validation',
+          issues: parsed.issues,
+        });
         return;
       }
       const skew = futureIssues(parsed.row, nowMs);
       if (skew.length > 0) {
-        rejected.push({ entity, index, id: parsed.row.id, issues: skew });
+        rejected.push({ entity, index, id: parsed.row.id, reason: 'clock', issues: skew });
         return;
       }
       dbRows.push(toDb(spec, parsed.row));

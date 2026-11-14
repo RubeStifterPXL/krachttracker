@@ -2,8 +2,11 @@
 -- Vaste UUID's en updated_at in het jaar 2000: elke eigen aanpassing (ook een tombstone)
 -- heeft een nieuwere updated_at en wint dus altijd. server_seq 1 = de eerste "push",
 -- zodat een nieuwe client ze bij de eerste pull (cursor 0) binnenhaalt.
+--
+-- Idempotent: opnieuw uitvoeren (bv. na een restore) maakt geen duplicaten, overschrijft
+-- geen eigen aanpassingen en zet de cursor nooit terug.
 
-INSERT INTO exercises (
+INSERT OR IGNORE INTO exercises (
   id, name, increment_kg, set_count, default_range, same_range_for_all_sets, set_ranges,
   start_weight_kg, primary_muscles, secondary_muscles, updated_at, deleted_at, server_seq
 ) VALUES
@@ -40,4 +43,4 @@ INSERT INTO exercises (
   ('d5ca2577-b2d9-4164-a08c-98b1f31f96fc', 'Cable crunch', 2.5, 2, '{"min":10,"max":15}', 1, '{}', NULL, '["buikspieren"]', '[]', '2000-01-01T00:00:00.000Z', NULL, 1),
   ('fecc507e-0bb4-40d3-aca2-8e61866ffc42', 'Hanging leg raise', 1, 2, '{"min":10,"max":15}', 1, '{}', NULL, '["buikspieren"]', '[]', '2000-01-01T00:00:00.000Z', NULL, 1);
 
-UPDATE sync_state SET seq = 1 WHERE id = 1;
+UPDATE sync_state SET seq = MAX(seq, 1) WHERE id = 1;

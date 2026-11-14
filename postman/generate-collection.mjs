@@ -281,7 +281,7 @@ const items = [
     tests: [
       status(200),
       'const r = pm.response.json();',
-      "pm.test('geweigerd met timestamp_in_future', () => pm.expect(r.rejected.map((x) => x.issues[0].code)).to.eql(['timestamp_in_future']));",
+      "pm.test('geweigerd met reason clock', () => pm.expect(r.rejected.map((x) => [x.id, x.reason, x.issues[0].code])).to.eql([['pm-future-' + pm.collectionVariables.get('runId'), 'clock', 'timestamp_in_future']]));",
     ],
   }),
   req('Ongeldige JSON geeft 400', 'POST', '/api/sync', {

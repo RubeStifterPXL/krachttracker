@@ -150,3 +150,14 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   deleted_at (tombstone). Sync = upsert per UUID, last-write-wins op updated_at; een oudere
   write overschrijft nooit een nieuwere, ook geen tombstone. /core negeert rijen met
   deleted_at bij progressie, PR's en volume.
+- Geweigerde rijen: /api/sync antwoordt per geweigerde rij met {id, reason}, waarbij
+  reason = "validation" of "clock".
+  * "clock" (updated_at te ver in de toekomst): de client corrigeert updated_at en synct
+    de rij opnieuw.
+  * "validation": de rij gaat naar een ZICHTBARE foutenlijst in de app; ze verdwijnt nooit
+    stil uit de wachtrij en wordt nooit stil weggegooid.
+- Onbekende cursor (bv. na een restore naar een oudere database): de server antwoordt met
+  fullResync: true. De client pusht daarop ALLE lokale rijen opnieuw (last-write-wins maakt
+  dat veilig: nieuwere serverrijen blijven staan) en neemt de volledige pull over.
+- Seed-oefeningen hebben vaste UUID's; opnieuw seeden maakt geen duplicaten, overschrijft
+  geen eigen aanpassingen en brengt een verwijderde oefening niet terug.

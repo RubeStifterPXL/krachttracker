@@ -99,9 +99,14 @@ Elke fase eindigt met een testbaar resultaat (✅).
 - Upsert = één statement per tabel (`INSERT … SELECT FROM json_each(?) ON CONFLICT(id) DO
   UPDATE … WHERE <LWW>`); push + pull draaien in één atomaire D1-batch (±20 statements per
   sync, ruim onder de limieten van de gratis laag). Eén `server_seq` per push.
-- Ongeldige rijen worden per rij geweigerd (`rejected`), de rest van de push wordt wel
-  overgenomen. Een tombstone wordt op vorm gecontroleerd, niet inhoudelijk.
-- Cursor groter dan de server kent (bv. na een restore) → `fullResync: true` + alle data.
+- Ongeldige rijen worden per rij geweigerd (`rejected: [{id, reason, …}]`), de rest van de
+  push wordt wel overgenomen. `reason: "clock"` → client corrigeert `updated_at` en synct
+  opnieuw; `reason: "validation"` → zichtbare foutenlijst in de app, nooit stil weg.
+  Een tombstone wordt op vorm gecontroleerd, niet inhoudelijk.
+- Cursor groter dan de server kent (bv. na een restore) → `fullResync: true` + alle data;
+  de client pusht dan ALLE lokale rijen opnieuw (getest: restore naar oudere DB + client
+  met nieuwere data → server weer volledig; rijen van een ander toestel blijven staan).
+- Seed is idempotent (vaste UUID's, `INSERT OR IGNORE`, cursor gaat nooit terug).
 - Sets van een verwijderde (of nog niet gesyncte) sessie tellen niet mee.
 - Endpoints: `POST /api/sync`, `GET /api/exercises[/:id[/targets|/history|/prs]]`,
   `GET /api/template-days/:id/targets`, `GET /api/volume?week=`, `GET /api/bodyweight`,

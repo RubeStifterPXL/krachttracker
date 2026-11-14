@@ -23,6 +23,7 @@ if (!seed) throw new Error('seed-migratie niet gevonden');
 beforeEach(async () => {
   await env.DB.batch([
     ...SYNCED.map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+    env.DB.prepare('UPDATE sync_state SET seq = 0 WHERE id = 1'),
     ...seed.queries.map((q) => env.DB.prepare(q)),
   ]);
 });
