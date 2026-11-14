@@ -62,6 +62,7 @@ export function session(
       note: null,
       range: isRange(range) ? range : (range[setNumber] ?? R_6_10),
       updatedAt: startedAt,
+      deletedAt: null,
     };
   });
 }

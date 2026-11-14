@@ -15,10 +15,12 @@
     "build": "npm run build -w web",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -p core --noEmit && tsc -p worker --noEmit && tsc -p web --noEmit",
+    "typecheck": "tsc -p core --noEmit && tsc -p worker --noEmit && tsc -p worker/test --noEmit && tsc -p web --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "db:migrate:local": "npm run db:migrate:local -w worker",
+    "test:api": "postman collection run postman/collections/krachttracker-api.postman_collection.json -e postman/environments/local.postman_environment.json"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -6,6 +6,8 @@ export interface WeightEntry {
   readonly kg: number;
   /** ISO-8601 UTC; bij twee metingen op dezelfde dag wint de nieuwste. */
   readonly updatedAt?: string;
+  /** Tombstone: verwijderde metingen tellen niet mee. */
+  readonly deletedAt?: string | null;
 }
 
 export interface WeightPoint {
@@ -17,10 +19,14 @@ export interface WeightPoint {
   readonly samples: number;
 }
 
-/** Eén meting per dag (nieuwste `updatedAt` wint), oplopend op datum. */
+/**
+ * Eén meting per dag (nieuwste `updatedAt` wint), oplopend op datum. Verwijderde metingen
+ * vallen eerst weg, zodat een tombstone nooit een nieuwere meting op dezelfde dag verdringt.
+ */
 function normalize(entries: Iterable<WeightEntry>): WeightEntry[] {
   const byDate = new Map<LocalDate, WeightEntry>();
   for (const e of entries) {
+    if (e.deletedAt) continue;
     const existing = byDate.get(e.date);
     if (
       !existing ||

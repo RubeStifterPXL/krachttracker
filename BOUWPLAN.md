@@ -68,14 +68,47 @@ Elke fase eindigt met een testbaar resultaat (✅).
 - **Decimale invoer:** `,` en `.` zijn allebei decimaalteken; duizendtalscheiding wordt
   geweigerd ("1.234,5" is ongeldig).
 
-## Fase 2 — Datamodel + API (Worker + D1)
+## Fase 2 — Datamodel + API (Worker + D1) — AFGEROND 2026-11-14
 - D1-migraties: exercises (+ range per set), templates, template_days, sessions, sets
-  (incl. range-snapshot en `is_warmup`; uniek op sessie + oefening + is_warmup +
-  setnummer), bodyweight, phases, measurements, formulas.
+  (incl. range-snapshot en `is_warmup`), bodyweight, phases, measurements, formulas.
   Geen tabel voor afgeleide progressie.
-- REST-endpoints die `/core` aanroepen; sync-endpoint met idempotente upserts op client-UUID.
-- Seed: basis-oefeningenbibliotheek.
-- ✅ API lokaal getest met Postman CLI (collection in repo), incl. dubbele sync.
+- **Enige harde sleutel = client-UUID.** Geen UNIQUE op (sessie, oefening, is_warmup,
+  setnummer) en geen foreign keys: sync-volgorde is willekeurig. Slot-conflicten lost de
+  canonieke historie in `/core` op (nieuwste wint).
+- Elke gesyncte rij heeft `updated_at` (client, ISO-8601 UTC met ms) en `deleted_at`
+  (tombstone, anders NULL). Verwijderen = tombstone, nooit een echte DELETE.
+- **Sync** (`POST /api/sync`) = upsert per UUID, last-write-wins op `updated_at`: een oudere
+  write overschrijft nooit een nieuwere, ook geen tombstone. Bij gelijke `updated_at` wint
+  een tombstone; verder blijft de bestaande rij staan. `updated_at` meer dan 10 min in de
+  toekomst wordt geweigerd (anders blokkeert één verkeerde klok alle latere edits).
+  Pull via een oplopende `server_seq`-cursor.
+- `/core` negeert rijen met `deleted_at` bij progressie, PR's en volume.
+- Alle writes lopen via dezelfde upsert-functie (later ook de MCP-tools); de REST-routes
+  in deze fase zijn alleen-lezen + de pure batchcalculator.
+- Seed: basis-oefeningenbibliotheek (vaste UUID's, `updated_at` in het verleden zodat
+  eigen aanpassingen altijd winnen).
+- ⚠️ Nog zonder auth: niet deployen vóór fase 3.
+- ✅ Worker-tests tegen een echte lokale D1, plus een Postman-collectie tegen
+  `npm run dev`, incl.:
+  - dubbele sync;
+  - delete + nieuwe set op hetzelfde slot, in omgekeerde sync-volgorde;
+  - oude retry ná een delete brengt de set niet terug;
+  - werkset → opwarmset met hernummering synct zonder fout.
+
+### Stand na fase 2 (afgerond 2026-11-14)
+- Upsert = één statement per tabel (`INSERT … SELECT FROM json_each(?) ON CONFLICT(id) DO
+  UPDATE … WHERE <LWW>`); push + pull draaien in één atomaire D1-batch (±20 statements per
+  sync, ruim onder de limieten van de gratis laag). Eén `server_seq` per push.
+- Ongeldige rijen worden per rij geweigerd (`rejected`), de rest van de push wordt wel
+  overgenomen. Een tombstone wordt op vorm gecontroleerd, niet inhoudelijk.
+- Cursor groter dan de server kent (bv. na een restore) → `fullResync: true` + alle data.
+- Sets van een verwijderde (of nog niet gesyncte) sessie tellen niet mee.
+- Endpoints: `POST /api/sync`, `GET /api/exercises[/:id[/targets|/history|/prs]]`,
+  `GET /api/template-days/:id/targets`, `GET /api/volume?week=`, `GET /api/bodyweight`,
+  `GET /api/phases`, `GET /api/measurements`, `POST /api/batch/calculate`.
+- Tests: 40 Worker-tests (Miniflare + echte D1-migraties) en een Postman-collectie
+  (`npm run test:api`, 20 requests / 64 assertions) tegen `npm run dev`.
+- Nog open, bewust: geen paginering in de pull (voldoende voor jaren data van 1 gebruiker).
 
 ## Fase 3 — Auth (passkey)
 - WebAuthn via `@simplewebauthn/server` + `/browser`.

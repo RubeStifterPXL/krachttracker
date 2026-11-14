@@ -1,23 +1,16 @@
-import { CORE_VERSION } from '@fit/core';
+import { api } from './api';
 import type { Env } from './env';
 
-function json(data: unknown, init?: ResponseInit): Response {
-  return Response.json(data, {
-    ...init,
-    headers: { 'cache-control': 'no-store', ...init?.headers },
-  });
-}
-
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
 
-    if (url.pathname === '/api/health') {
-      return json({ ok: true, core: CORE_VERSION });
-    }
-
-    if (url.pathname.startsWith('/api/')) {
-      return json({ error: 'not_found' }, { status: 404 });
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      const response = await api.fetch(request, env, ctx);
+      // API-antwoorden nooit cachen (service worker, proxies).
+      const headers = new Headers(response.headers);
+      headers.set('cache-control', 'no-store');
+      return new Response(response.body, { status: response.status, headers });
     }
 
     return env.ASSETS.fetch(request);

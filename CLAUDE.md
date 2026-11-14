@@ -144,3 +144,9 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   historie getoond (vóór de werksets), maar tellen NIET mee voor progressie, PR's of
   weekvolume. Een sessie met alleen opwarmsets telt niet als sessie voor progressie.
   Opwarmsets hebben een eigen nummering (W1, W2, …) naast de werksets (S1, S2, …).
+- Sync & opslag: enige harde sleutel in D1 = client-UUID. GEEN UNIQUE-constraint op
+  (sessie, oefening, is_warmup, setnummer); slot-conflicten lost de canonieke historie in
+  /core op (nieuwste updated_at wint). Elke gesyncte rij heeft updated_at (client) en
+  deleted_at (tombstone). Sync = upsert per UUID, last-write-wins op updated_at; een oudere
+  write overschrijft nooit een nieuwere, ook geen tombstone. /core negeert rijen met
+  deleted_at bij progressie, PR's en volume.

@@ -1,0 +1,859 @@
+{
+  "info": {
+    "name": "Krachttracker API",
+    "description": "Scenariotests voor de sync-API en lees-endpoints. Draai tegen `npm run dev` met `npm run test:api`. Elke run gebruikt eigen ids en tijdstempels, dus herhalen kan zonder de dev-database te resetten.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Unieke ids en tijdstempels per run: de lokale dev-database blijft bestaan tussen runs.",
+              "const runId = Date.now().toString(36);",
+              "const base = Date.now() - 5 * 60 * 1000;",
+              "const iso = (ms) => new Date(ms).toISOString();",
+              "const v = {",
+              "  runId,",
+              "  exerciseId: `pm-ex-${runId}`,",
+              "  sessionId: `pm-sess-${runId}`,",
+              "  setA: `pm-a-${runId}`,",
+              "  setB: `pm-b-${runId}`,",
+              "  setA2: `pm-a2-${runId}`,",
+              "  startedAt: iso(base - 60 * 60 * 1000),",
+              "  future: iso(Date.now() + 60 * 60 * 1000),",
+              "};",
+              "for (let i = 0; i <= 5; i++) v[`t${i}`] = iso(base + i * 1000);",
+              "Object.entries(v).forEach(([k, val]) => pm.collectionVariables.set(k, val));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('ok', () => pm.expect(pm.response.json().ok).to.eql(true));",
+              "pm.test('nooit gecachet', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Eerste pull",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.test('seed-oefeningen aanwezig', () => pm.expect(r.changes.exercises.filter((e) => e.deletedAt === null).length).to.be.at.least(32));",
+              "pm.test('cursor >= 1', () => pm.expect(r.cursor).to.be.at.least(1));",
+              "pm.collectionVariables.set('cursorStart', r.cursor);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"since\": 0,\n  \"changes\": {}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Oefening aanmaken",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "const ids = (names) => names.map((n) => pm.collectionVariables.get(n));",
+              "pm.test('geen geweigerde rijen', () => pm.expect(r.rejected).to.eql([]));",
+              "pm.test('exercises overgenomen: exerciseId', () => pm.expect(r.results.exercises.applied).to.eql(ids([\"exerciseId\"])));",
+              "pm.test('exercises genegeerd: -', () => pm.expect(r.results.exercises.ignored).to.eql(ids([])));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"since\": 0,\n  \"changes\": {\n    \"exercises\": [\n      {\n        \"id\": \"{{exerciseId}}\",\n        \"name\": \"Postman-test {{runId}}\",\n        \"incrementKg\": 2,\n        \"setCount\": 2,\n        \"defaultRange\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"sameRangeForAllSets\": true,\n        \"setRanges\": {},\n        \"startWeightKg\": null,\n        \"primaryMuscles\": [\n          \"borst\"\n        ],\n        \"secondaryMuscles\": [\n          \"triceps\"\n        ],\n        \"updatedAt\": \"{{t0}}\",\n        \"deletedAt\": null\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Sessie met 2 sets pushen",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "const ids = (names) => names.map((n) => pm.collectionVariables.get(n));",
+              "pm.test('geen geweigerde rijen', () => pm.expect(r.rejected).to.eql([]));",
+              "pm.test('sets overgenomen: setA, setB', () => pm.expect(r.results.sets.applied).to.eql(ids([\"setA\",\"setB\"])));",
+              "pm.test('sets genegeerd: -', () => pm.expect(r.results.sets.ignored).to.eql(ids([])));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"since\": 0,\n  \"changes\": {\n    \"sessions\": [\n      {\n        \"id\": \"{{sessionId}}\",\n        \"startedAt\": \"{{startedAt}}\",\n        \"templateDayId\": null,\n        \"note\": null,\n        \"updatedAt\": \"{{t1}}\",\n        \"deletedAt\": null\n      }\n    ],\n    \"sets\": [\n      {\n        \"exerciseId\": \"{{exerciseId}}\",\n        \"setNumber\": 1,\n        \"isWarmup\": false,\n        \"weightKg\": 30,\n        \"reps\": 11,\n        \"rir\": null,\n        \"note\": null,\n        \"range\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"deletedAt\": null,\n        \"id\": \"{{setA}}\",\n        \"sessionId\": \"{{sessionId}}\",\n        \"updatedAt\": \"{{t1}}\"\n      },\n      {\n        \"exerciseId\": \"{{exerciseId}}\",\n        \"setNumber\": 2,\n        \"isWarmup\": false,\n        \"weightKg\": 30,\n        \"reps\": 8,\n        \"rir\": null,\n        \"note\": null,\n        \"range\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"deletedAt\": null,\n        \"id\": \"{{setB}}\",\n        \"sessionId\": \"{{sessionId}}\",\n        \"updatedAt\": \"{{t1}}\"\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Doelen na sessie 1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const t = pm.response.json().targets;",
+              "pm.test('doelgewichten [32,30]', () => pm.expect(t.map((x) => x.targetWeightKg)).to.eql([32,30]));",
+              "pm.test('logscherm-regels', () => pm.expect(t.map((x) => x.line)).to.eql([\"S1 32 kg · 6–10\",\"S2 30 kg · 6–10\"]));",
+              "pm.test('geen vorige reps in het antwoord', () => pm.expect(pm.response.text()).to.not.include('reps'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/exercises/{{exerciseId}}/targets",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "exercises",
+            "{{exerciseId}}",
+            "targets"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Dubbele sync (zelfde push opnieuw)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "const ids = (names) => names.map((n) => pm.collectionVariables.get(n));",
+              "pm.test('geen geweigerde rijen', () => pm.expect(r.rejected).to.eql([]));",
+              "pm.test('sets overgenomen: -', () => pm.expect(r.results.sets.applied).to.eql(ids([])));",
+              "pm.test('sets genegeerd: setA, setB', () => pm.expect(r.results.sets.ignored).to.eql(ids([\"setA\",\"setB\"])));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"since\": 0,\n  \"changes\": {\n    \"sessions\": [\n      {\n        \"id\": \"{{sessionId}}\",\n        \"startedAt\": \"{{startedAt}}\",\n        \"templateDayId\": null,\n        \"note\": null,\n        \"updatedAt\": \"{{t1}}\",\n        \"deletedAt\": null\n      }\n    ],\n    \"sets\": [\n      {\n        \"exerciseId\": \"{{exerciseId}}\",\n        \"setNumber\": 1,\n        \"isWarmup\": false,\n        \"weightKg\": 30,\n        \"reps\": 11,\n        \"rir\": null,\n        \"note\": null,\n        \"range\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"deletedAt\": null,\n        \"id\": \"{{setA}}\",\n        \"sessionId\": \"{{sessionId}}\",\n        \"updatedAt\": \"{{t1}}\"\n      },\n      {\n        \"exerciseId\": \"{{exerciseId}}\",\n        \"setNumber\": 2,\n        \"isWarmup\": false,\n        \"weightKg\": 30,\n        \"reps\": 8,\n        \"rir\": null,\n        \"note\": null,\n        \"range\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"deletedAt\": null,\n        \"id\": \"{{setB}}\",\n        \"sessionId\": \"{{sessionId}}\",\n        \"updatedAt\": \"{{t1}}\"\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Doelen na dubbele sync (ongewijzigd)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const t = pm.response.json().targets;",
+              "pm.test('doelgewichten [32,30]', () => pm.expect(t.map((x) => x.targetWeightKg)).to.eql([32,30]));",
+              "pm.test('geen vorige reps in het antwoord', () => pm.expect(pm.response.text()).to.not.include('reps'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/exercises/{{exerciseId}}/targets",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "exercises",
+            "{{exerciseId}}",
+            "targets"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Vervangende set op slot S1 (komt eerst aan)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "const ids = (names) => names.map((n) => pm.collectionVariables.get(n));",
+              "pm.test('geen geweigerde rijen', () => pm.expect(r.rejected).to.eql([]));",
+              "pm.test('sets overgenomen: setA2', () => pm.expect(r.results.sets.applied).to.eql(ids([\"setA2\"])));",
+              "pm.test('sets genegeerd: -', () => pm.expect(r.results.sets.ignored).to.eql(ids([])));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"since\": 0,\n  \"changes\": {\n    \"sets\": [\n      {\n        \"exerciseId\": \"{{exerciseId}}\",\n        \"setNumber\": 1,\n        \"isWarmup\": false,\n        \"weightKg\": 32,\n        \"reps\": 11,\n        \"rir\": null,\n        \"note\": null,\n        \"range\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"deletedAt\": null,\n        \"id\": \"{{setA2}}\",\n        \"sessionId\": \"{{sessionId}}\",\n        \"updatedAt\": \"{{t3}}\"\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Tombstone voor de oude S1 (komt later aan)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "const ids = (names) => names.map((n) => pm.collectionVariables.get(n));",
+              "pm.test('geen geweigerde rijen', () => pm.expect(r.rejected).to.eql([]));",
+              "pm.test('sets overgenomen: setA', () => pm.expect(r.results.sets.applied).to.eql(ids([\"setA\"])));",
+              "pm.test('sets genegeerd: -', () => pm.expect(r.results.sets.ignored).to.eql(ids([])));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"since\": 0,\n  \"changes\": {\n    \"sets\": [\n      {\n        \"exerciseId\": \"{{exerciseId}}\",\n        \"setNumber\": 1,\n        \"isWarmup\": false,\n        \"weightKg\": 30,\n        \"reps\": 11,\n        \"rir\": null,\n        \"note\": null,\n        \"range\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"deletedAt\": \"{{t2}}\",\n        \"id\": \"{{setA}}\",\n        \"sessionId\": \"{{sessionId}}\",\n        \"updatedAt\": \"{{t2}}\"\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Oude retry van S1 na de delete",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "const ids = (names) => names.map((n) => pm.collectionVariables.get(n));",
+              "pm.test('geen geweigerde rijen', () => pm.expect(r.rejected).to.eql([]));",
+              "pm.test('sets overgenomen: -', () => pm.expect(r.results.sets.applied).to.eql(ids([])));",
+              "pm.test('sets genegeerd: setA', () => pm.expect(r.results.sets.ignored).to.eql(ids([\"setA\"])));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"since\": 0,\n  \"changes\": {\n    \"sets\": [\n      {\n        \"exerciseId\": \"{{exerciseId}}\",\n        \"setNumber\": 1,\n        \"isWarmup\": false,\n        \"weightKg\": 30,\n        \"reps\": 11,\n        \"rir\": null,\n        \"note\": null,\n        \"range\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"deletedAt\": null,\n        \"id\": \"{{setA}}\",\n        \"sessionId\": \"{{sessionId}}\",\n        \"updatedAt\": \"{{t1}}\"\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Doelen na delete + vervanging",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const t = pm.response.json().targets;",
+              "pm.test('doelgewichten [34,30]', () => pm.expect(t.map((x) => x.targetWeightKg)).to.eql([34,30]));",
+              "pm.test('geen vorige reps in het antwoord', () => pm.expect(pm.response.text()).to.not.include('reps'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/exercises/{{exerciseId}}/targets",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "exercises",
+            "{{exerciseId}}",
+            "targets"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Werkset S2 wordt opwarmset W1 (hernummering)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "const ids = (names) => names.map((n) => pm.collectionVariables.get(n));",
+              "pm.test('geen geweigerde rijen', () => pm.expect(r.rejected).to.eql([]));",
+              "pm.test('sets overgenomen: setB', () => pm.expect(r.results.sets.applied).to.eql(ids([\"setB\"])));",
+              "pm.test('sets genegeerd: -', () => pm.expect(r.results.sets.ignored).to.eql(ids([])));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"since\": 0,\n  \"changes\": {\n    \"sets\": [\n      {\n        \"exerciseId\": \"{{exerciseId}}\",\n        \"setNumber\": 1,\n        \"isWarmup\": true,\n        \"weightKg\": 30,\n        \"reps\": 8,\n        \"rir\": null,\n        \"note\": null,\n        \"range\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"deletedAt\": null,\n        \"id\": \"{{setB}}\",\n        \"sessionId\": \"{{sessionId}}\",\n        \"updatedAt\": \"{{t4}}\"\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Doelen na hernummering",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const t = pm.response.json().targets;",
+              "pm.test('doelgewichten [34,null]', () => pm.expect(t.map((x) => x.targetWeightKg)).to.eql([34,null]));",
+              "pm.test('geen vorige reps in het antwoord', () => pm.expect(pm.response.text()).to.not.include('reps'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/exercises/{{exerciseId}}/targets",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "exercises",
+            "{{exerciseId}}",
+            "targets"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Historie: W1 en de nieuwe S1, niet de verwijderde",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const s = pm.response.json().sessions;",
+              "const show = (x) => `${x.label} ${x.weightKg}x${x.reps}`;",
+              "pm.test('één sessie met W1 30x8 en S1 32x11', () => pm.expect(s.map((x) => x.sets.map(show))).to.eql([['W1 30x8', 'S1 32x11']]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/exercises/{{exerciseId}}/history",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "exercises",
+            "{{exerciseId}}",
+            "history"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pull vanaf de startcursor bevat de tombstone",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "const a = r.changes.sets.find((x) => x.id === pm.collectionVariables.get('setA'));",
+              "pm.test('oude S1 is een tombstone', () => pm.expect(a.deletedAt).to.eql(pm.collectionVariables.get('t2')));",
+              "pm.test('cursor is opgeschoven', () => pm.expect(r.cursor).to.be.above(Number(pm.collectionVariables.get('cursorStart'))));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"since\": {{cursorStart}}, \"changes\": {} }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Tijdstip in de toekomst wordt geweigerd",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.test('geweigerd met timestamp_in_future', () => pm.expect(r.rejected.map((x) => x.issues[0].code)).to.eql(['timestamp_in_future']));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"since\": 0,\n  \"changes\": {\n    \"sets\": [\n      {\n        \"exerciseId\": \"{{exerciseId}}\",\n        \"setNumber\": 2,\n        \"isWarmup\": false,\n        \"weightKg\": 30,\n        \"reps\": 8,\n        \"rir\": null,\n        \"note\": null,\n        \"range\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"deletedAt\": null,\n        \"id\": \"pm-future-{{runId}}\",\n        \"sessionId\": \"{{sessionId}}\",\n        \"updatedAt\": \"{{future}}\"\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Ongeldige JSON geeft 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));",
+              "pm.test('foutcode', () => pm.expect(pm.response.json().error).to.eql('bad_request'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{ dit is geen json",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Batchcalculator: testgeval 300 g",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "pm.test('17 porties van 17,5 g = 297,5 g', () => { pm.expect(r.servings).to.eql(17); pm.expect(r.servingG).to.eql(17.5); pm.expect(r.totalG).to.eql(297.5); });",
+              "pm.test('gram per ingrediënt', () => pm.expect(r.ingredients.map((i) => i.grams)).to.eql([170, 54.4, 42.5, 30.6]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/batch/calculate",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "batch",
+            "calculate"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"totalG\": 300,\n  \"ingredients\": [\n    {\n      \"name\": \"citrulline malaat\",\n      \"gramsPerServing\": 10\n    },\n    {\n      \"name\": \"beta-alanine\",\n      \"gramsPerServing\": 3.2\n    },\n    {\n      \"name\": \"taurine\",\n      \"gramsPerServing\": 2.5\n    },\n    {\n      \"name\": \"tyrosine\",\n      \"gramsPerServing\": 1.8\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Opruimen: testoefening verwijderen",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const r = pm.response.json();",
+              "const ids = (names) => names.map((n) => pm.collectionVariables.get(n));",
+              "pm.test('geen geweigerde rijen', () => pm.expect(r.rejected).to.eql([]));",
+              "pm.test('exercises overgenomen: exerciseId', () => pm.expect(r.results.exercises.applied).to.eql(ids([\"exerciseId\"])));",
+              "pm.test('exercises genegeerd: -', () => pm.expect(r.results.exercises.ignored).to.eql(ids([])));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sync",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sync"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"since\": 0,\n  \"changes\": {\n    \"exercises\": [\n      {\n        \"id\": \"{{exerciseId}}\",\n        \"name\": \"Postman-test {{runId}}\",\n        \"incrementKg\": 2,\n        \"setCount\": 2,\n        \"defaultRange\": {\n          \"min\": 6,\n          \"max\": 10\n        },\n        \"sameRangeForAllSets\": true,\n        \"setRanges\": {},\n        \"startWeightKg\": null,\n        \"primaryMuscles\": [\n          \"borst\"\n        ],\n        \"secondaryMuscles\": [\n          \"triceps\"\n        ],\n        \"updatedAt\": \"{{t5}}\",\n        \"deletedAt\": \"{{t5}}\"\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Verwijderde oefening geeft 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/exercises/{{exerciseId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "exercises",
+            "{{exerciseId}}"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -4,10 +4,15 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@fit/core": "*"
+    "@fit/core": "*",
+    "hono": "4.13.18"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.8.2",
     "@cloudflare/workers-types": "5.20261114.1",
     "wrangler": "4.162.0"
+  },
+  "scripts": {
+    "db:migrate:local": "wrangler d1 migrations apply DB --local --persist-to ../.wrangler/state"
   }
 }

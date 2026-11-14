@@ -22,16 +22,30 @@ function fingerprint(s: LoggedSet): string {
     s.range.min,
     s.range.max,
     s.updatedAt,
+    s.deletedAt,
   ]);
 }
 
-/** true als `a` wint van `b` (last-write-wins, volledig deterministisch). */
-function wins(a: LoggedSet, b: LoggedSet): boolean {
+/**
+ * Twee VERSIES van dezelfde set (zelfde id): wint `a`?
+ * Zelfde regel als `incomingWins` in sync.ts (nieuwste wint; bij gelijke tijd wint een
+ * tombstone), aangevuld met een tie-break zodat het resultaat ook bij identieke
+ * tijdstempels onafhankelijk is van de aankomstvolgorde.
+ */
+function versionWins(a: LoggedSet, b: LoggedSet): boolean {
   const ta = time(a.updatedAt);
   const tb = time(b.updatedAt);
   if (ta !== tb) return ta > tb;
-  if (a.id !== b.id) return a.id > b.id;
+  if ((a.deletedAt !== null) !== (b.deletedAt !== null)) return a.deletedAt !== null;
   return fingerprint(a) > fingerprint(b);
+}
+
+/** Twee VERSCHILLENDE sets die hetzelfde slot claimen: wint `a`? Nieuwste wint. */
+function slotWins(a: LoggedSet, b: LoggedSet): boolean {
+  const ta = time(a.updatedAt);
+  const tb = time(b.updatedAt);
+  if (ta !== tb) return ta > tb;
+  return a.id > b.id;
 }
 
 function slotKey(s: LoggedSet): string {
@@ -61,36 +75,43 @@ function compareChronological(a: LoggedSet, b: LoggedSet): number {
   );
 }
 
-function dedupeById(sets: Iterable<LoggedSet>): Map<string, LoggedSet> {
+/**
+ * Laatste versie per id, zonder verwijderde sets. Tombstones worden pas NA de dedup op id
+ * weggefilterd: zo kan een oude versie (bv. een retry) een verwijderde set nooit terugbrengen.
+ */
+function liveById(sets: Iterable<LoggedSet>): LoggedSet[] {
   const byId = new Map<string, LoggedSet>();
   for (const s of sets) {
     const existing = byId.get(s.id);
-    if (!existing || wins(s, existing)) byId.set(s.id, s);
+    if (!existing || versionWins(s, existing)) byId.set(s.id, s);
   }
-  return byId;
+  return [...byId.values()].filter((s) => s.deletedAt === null);
 }
 
 /**
  * Maakt van een willekeurige verzameling gelogde sets één canonieke historie:
- *  1. dedup op id (dubbele sync; nieuwste `updatedAt` wint),
- *  2. max. één set per (sessie, oefening, setnummer),
- *  3. vaste chronologische volgorde.
+ *  1. laatste versie per id (dubbele sync, bewerkingen, tombstones),
+ *  2. verwijderde sets eruit,
+ *  3. max. één set per slot (sessie, oefening, opwarm/werk, setnummer); nieuwste wint,
+ *  4. vaste chronologische volgorde.
  * Het resultaat hangt NIET af van de volgorde of het aantal keer dat sets binnenkomen.
+ * Omdat verwijderde sets vóór stap 3 wegvallen, verdringt een tombstone nooit een
+ * nieuwe set op hetzelfde slot.
  */
 export function canonicalHistory(sets: Iterable<LoggedSet>): LoggedSet[] {
   const bySlot = new Map<string, LoggedSet>();
-  for (const s of dedupeById(sets).values()) {
+  for (const s of liveById(sets)) {
     const key = slotKey(s);
     const existing = bySlot.get(key);
-    if (!existing || wins(s, existing)) bySlot.set(key, s);
+    if (!existing || slotWins(s, existing)) bySlot.set(key, s);
   }
   return [...bySlot.values()].sort(compareChronological);
 }
 
-/** Sets (na dedup op id) die dezelfde (sessie, oefening, setnummer) claimen. */
+/** Levende sets die hetzelfde slot claimen (bv. om in de UI te tonen). */
 export function findSlotConflicts(sets: Iterable<LoggedSet>): LoggedSet[][] {
   const groups = new Map<string, LoggedSet[]>();
-  for (const s of dedupeById(sets).values()) {
+  for (const s of liveById(sets)) {
     const key = slotKey(s);
     const g = groups.get(key);
     if (g) g.push(s);

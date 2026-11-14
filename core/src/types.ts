@@ -49,6 +49,8 @@ export interface LoggedSet {
   readonly range: RepRange;
   /** ISO-8601 in UTC; last-write-wins bij dezelfde id. */
   readonly updatedAt: string;
+  /** Tombstone: gezet = verwijderd. Telt nergens meer mee, maar blijft om te syncen. */
+  readonly deletedAt: string | null;
 }
 
 export interface ValidationIssue {

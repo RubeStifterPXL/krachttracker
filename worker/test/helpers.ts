@@ -1,0 +1,87 @@
+import type { EntityName, SessionRow, SetRow } from '@fit/core';
+import { exports } from 'cloudflare:workers';
+
+/** Bankdrukken (stang) uit de seed: range 6–10, stap 2,5 kg, 2 sets. */
+export const BENCH = 'c3cc5582-d983-4756-989d-6be611f6088b';
+export const SEEDED_EXERCISES = 32;
+
+export function call(path: string, init?: RequestInit): Promise<Response> {
+  return exports.default.fetch(`http://localhost${path}`, init);
+}
+
+export async function getJson<T = any>(path: string): Promise<T> {
+  const res = await call(path);
+  if (res.status !== 200) throw new Error(`${path} → ${res.status}: ${await res.text()}`);
+  return (await res.json()) as T;
+}
+
+export interface SyncResult {
+  cursor: number;
+  fullResync: boolean;
+  results: Partial<Record<EntityName, { applied: string[]; ignored: string[] }>>;
+  rejected: { entity: EntityName; index: number; id: string | null; issues: { code: string }[] }[];
+  changes: Record<EntityName, any[]>;
+}
+
+export async function sync(
+  changes: Partial<Record<EntityName, unknown[]>>,
+  since = 0,
+): Promise<SyncResult> {
+  const res = await call('/api/sync', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ since, changes }),
+  });
+  if (res.status !== 200) throw new Error(`sync → ${res.status}: ${await res.text()}`);
+  return (await res.json()) as SyncResult;
+}
+
+/** Tijdstip op 5 jan 2026, 18:mm UTC. */
+export const T = (minute: number) => new Date(Date.UTC(2026, 0, 5, 18, minute)).toISOString();
+
+export function sessionRow(
+  id: string,
+  startedAt: string,
+  over: Partial<SessionRow> = {},
+): SessionRow {
+  return {
+    id,
+    startedAt,
+    templateDayId: null,
+    note: null,
+    updatedAt: startedAt,
+    deletedAt: null,
+    ...over,
+  };
+}
+
+export function setRow(over: Partial<SetRow> & Pick<SetRow, 'id' | 'sessionId'>): SetRow {
+  return {
+    exerciseId: BENCH,
+    setNumber: 1,
+    isWarmup: false,
+    weightKg: 30,
+    reps: 8,
+    rir: null,
+    note: null,
+    range: { min: 6, max: 10 },
+    updatedAt: T(0),
+    deletedAt: null,
+    ...over,
+  };
+}
+
+export interface TargetsResponse {
+  targets: { setNumber: number; targetWeightKg: number | null; reason: string; line: string }[];
+}
+
+export async function benchTargets(): Promise<(number | null)[]> {
+  const body = await getJson<TargetsResponse>(`/api/exercises/${BENCH}/targets`);
+  return body.targets.map((t) => t.targetWeightKg);
+}
+
+/** De ruwe rij zoals de server ze nu bewaart (ook als ze verwijderd is). */
+export async function storedSet(id: string): Promise<SetRow | undefined> {
+  const { changes } = await sync({}, 0);
+  return changes.sets.find((s) => s.id === id);
+}

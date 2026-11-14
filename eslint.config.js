@@ -27,13 +27,18 @@ export default tseslint.config(
     },
   },
   {
+    // Tests mogen losse JSON-antwoorden als any behandelen.
+    files: ['**/test/**/*.ts'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
+  {
     files: ['web/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks },
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    files: ['*.config.{js,ts}', 'scripts/**/*.{js,ts}'],
+    files: ['*.config.{js,ts}', 'scripts/**/*.{js,ts,mjs}', 'postman/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
 );

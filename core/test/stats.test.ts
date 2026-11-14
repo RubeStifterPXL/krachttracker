@@ -155,6 +155,7 @@ describe('volume per spiergroep per week', () => {
       note: null,
       range: R_6_10,
       updatedAt: iso,
+      deletedAt: null,
     });
     // Zondag 23:30 in Brussel → nog week 46.
     const sundayNight = at('2026-11-15T22:30:00Z', 'a');
