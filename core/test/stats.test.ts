@@ -148,6 +148,7 @@ describe('volume per spiergroep per week', () => {
       sessionStartedAt: iso,
       exerciseId: 'bench',
       setNumber: 1,
+      isWarmup: false,
       weightKg: 80,
       reps: 8,
       rir: null,

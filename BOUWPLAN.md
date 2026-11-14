@@ -49,13 +49,15 @@ Elke fase eindigt met een testbaar resultaat (✅).
     zondag) telt al in de volgende week;
   - tweede keer dezelfde oefening in een sessie → validatiefout.
 
-### Keuzes in fase 1 die niet letterlijk in CLAUDE.md staan
+### Keuzes in fase 1 (akkoord 2026-11-14)
+- **Opwarmsets** (`isWarmup`): bewaard en zichtbaar in de historie, maar genegeerd door
+  progressie, PR's en weekvolume. Eigen nummering (W1, W2, …), dus W1 en S1 botsen niet.
 - **Geen historie voor een set** → doel = `startWeightKg` van de oefening, anders geen doel
   (logscherm toont "S1 — · 6–10" en je kiest zelf). Geldt ook voor een set die later is
   toegevoegd.
 - **Genegeerde verlaging/verhoging:** na elke verhoging of verlaging door de regels begint
   de misser-teller opnieuw, ook als je daarna toch hetzelfde gewicht logt.
-- **Harde set** = elke gelogde set met ≥ 1 rep. Staat een spiergroep bij een oefening zowel
+- **Harde set** = elke gelogde werkset met ≥ 1 rep. Staat een spiergroep bij een oefening zowel
   primair als secundair, dan telt ze 1 (niet 1,5).
 - **PR bij gelijk gewicht:** de vroegste set houdt het PR.
 - **Tempo per fase:** (7-daags gemiddelde op de laatste meting − 7-daags gemiddelde op de
@@ -68,7 +70,8 @@ Elke fase eindigt met een testbaar resultaat (✅).
 
 ## Fase 2 — Datamodel + API (Worker + D1)
 - D1-migraties: exercises (+ range per set), templates, template_days, sessions, sets
-  (incl. range-snapshot), bodyweight, phases, measurements, formulas.
+  (incl. range-snapshot en `is_warmup`; uniek op sessie + oefening + is_warmup +
+  setnummer), bodyweight, phases, measurements, formulas.
   Geen tabel voor afgeleide progressie.
 - REST-endpoints die `/core` aanroepen; sync-endpoint met idempotente upserts op client-UUID.
 - Seed: basis-oefeningenbibliotheek.

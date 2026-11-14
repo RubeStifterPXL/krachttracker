@@ -1,5 +1,5 @@
 import { APP_TIME_ZONE, isoWeekOf, toLocalDate, type LocalDate } from './dates';
-import { canonicalHistory } from './history';
+import { canonicalHistory, workingSets } from './history';
 import type { ExerciseConfig, LoggedSet } from './types';
 
 export interface RepPr {
@@ -12,7 +12,7 @@ export interface RepPr {
 
 /**
  * PR's per EXACT aantal reps voor één oefening: het zwaarste gewicht ooit bij 1, 2, … reps.
- * Bij gelijk gewicht wint de vroegste set. Sets met 0 reps tellen niet.
+ * Bij gelijk gewicht wint de vroegste set. Sets met 0 reps en opwarmsets tellen niet.
  */
 export function prsByReps(
   exerciseId: string,
@@ -20,7 +20,7 @@ export function prsByReps(
   timeZone: string = APP_TIME_ZONE,
 ): RepPr[] {
   const best = new Map<number, LoggedSet>();
-  for (const s of canonicalHistory(history)) {
+  for (const s of workingSets(canonicalHistory(history))) {
     if (s.exerciseId !== exerciseId || s.reps < 1) continue;
     const current = best.get(s.reps);
     // Historie is chronologisch: alleen een strikt zwaarder gewicht vervangt het PR.
@@ -47,7 +47,8 @@ export function weekOfSession(sessionStartedAt: string, timeZone: string = APP_T
 
 /**
  * Volume per spiergroep per ISO-week = aantal harde sets:
- * primaire spiergroep telt 1, secundaire 0,5. Elke gelogde set met ≥ 1 rep is een harde set.
+ * primaire spiergroep telt 1, secundaire 0,5. Elke gelogde WERKset met ≥ 1 rep is een harde
+ * set; opwarmsets tellen niet.
  * Resultaat: week ('YYYY-Www') → spiergroep → sets.
  */
 export function volumeByWeek(
@@ -56,7 +57,7 @@ export function volumeByWeek(
   timeZone: string = APP_TIME_ZONE,
 ): Map<string, Map<string, number>> {
   const weeks = new Map<string, Map<string, number>>();
-  for (const s of canonicalHistory(history)) {
+  for (const s of workingSets(canonicalHistory(history))) {
     if (s.reps < 1) continue;
     const info = muscles[s.exerciseId];
     if (!info) continue;

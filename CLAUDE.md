@@ -140,3 +140,7 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   (gsm + laptop) vóór de registratie sluit. reopen-registration blijft enkel als noodpad.
 - De eenmalige herstelcode wordt alleen GEHASHT opgeslagen (bv. SHA-256) en nooit gelogd.
 - Package manager: npm workspaces (pnpm is niet geïnstalleerd).
+- Opwarmsets: elke set heeft een vlag is_warmup. Opwarmsets worden bewaard en in de
+  historie getoond (vóór de werksets), maar tellen NIET mee voor progressie, PR's of
+  weekvolume. Een sessie met alleen opwarmsets telt niet als sessie voor progressie.
+  Opwarmsets hebben een eigen nummering (W1, W2, …) naast de werksets (S1, S2, …).

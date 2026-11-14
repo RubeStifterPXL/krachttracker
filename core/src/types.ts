@@ -32,8 +32,16 @@ export interface LoggedSet {
   /** ISO-8601 in UTC. */
   readonly sessionStartedAt: string;
   readonly exerciseId: string;
-  /** 1-based. */
+  /**
+   * 1-based. Opwarmsets en werksets hebben elk hun EIGEN nummering
+   * (opwarmset 1 = "W1", werkset 1 = "S1"); ze botsen dus niet.
+   */
   readonly setNumber: number;
+  /**
+   * Opwarmset: wordt bewaard en getoond in de historie, maar telt NIET mee voor
+   * progressie, PR's of weekvolume.
+   */
+  readonly isWarmup: boolean;
   readonly weightKg: number;
   readonly reps: number;
   readonly rir: number | null;

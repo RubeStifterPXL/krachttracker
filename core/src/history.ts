@@ -14,6 +14,7 @@ function fingerprint(s: LoggedSet): string {
     s.sessionStartedAt,
     s.exerciseId,
     s.setNumber,
+    s.isWarmup,
     s.weightKg,
     s.reps,
     s.rir,
@@ -34,7 +35,14 @@ function wins(a: LoggedSet, b: LoggedSet): boolean {
 }
 
 function slotKey(s: LoggedSet): string {
-  return JSON.stringify([s.sessionId, s.exerciseId, s.setNumber]);
+  return JSON.stringify([s.sessionId, s.exerciseId, s.isWarmup, s.setNumber]);
+}
+
+/** Alleen werksets: de basis voor progressie, PR's en weekvolume. */
+export function workingSets(sets: Iterable<LoggedSet>): LoggedSet[] {
+  const out: LoggedSet[] = [];
+  for (const s of sets) if (!s.isWarmup) out.push(s);
+  return out;
 }
 
 function compareText(a: string, b: string): number {
@@ -46,6 +54,8 @@ function compareChronological(a: LoggedSet, b: LoggedSet): number {
     time(a.sessionStartedAt) - time(b.sessionStartedAt) ||
     compareText(a.sessionId, b.sessionId) ||
     compareText(a.exerciseId, b.exerciseId) ||
+    // Binnen een oefening: eerst de opwarmsets, dan de werksets.
+    Number(b.isWarmup) - Number(a.isWarmup) ||
     a.setNumber - b.setNumber ||
     compareText(a.id, b.id)
   );

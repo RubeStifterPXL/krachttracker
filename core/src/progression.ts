@@ -1,4 +1,4 @@
-import { canonicalHistory } from './history';
+import { canonicalHistory, workingSets } from './history';
 import { normalizeKg, sameKg } from './number';
 import type { ExerciseConfig, LoggedSet, RepRange } from './types';
 
@@ -125,13 +125,14 @@ function targetForSlot(
  * Doelen voor de volgende sessie van een oefening: één per setnummer (1…setCount).
  *
  * `history` mag álle gelogde sets zijn, in willekeurige volgorde en met dubbels;
+ * opwarmsets worden genegeerd (een sessie met alleen opwarmsets telt dus niet als sessie);
  * sets van andere oefeningen worden genegeerd. Progressie is per oefening globaal:
  * in welk sjabloon een sessie viel, speelt geen rol.
  */
 export function nextTargets(config: ExerciseConfig, history: Iterable<LoggedSet>): SetTarget[] {
   const own: LoggedSet[] = [];
   for (const s of history) if (s.exerciseId === config.id) own.push(s);
-  const canonical = canonicalHistory(own);
+  const canonical = workingSets(canonicalHistory(own));
 
   const targets: SetTarget[] = [];
   for (let n = 1; n <= config.setCount; n++) {

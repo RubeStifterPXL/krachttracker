@@ -60,6 +60,8 @@ export interface SetInput {
   readonly weightKg: number;
   readonly reps: number;
   readonly rir?: number | null;
+  /** Ontbreekt = werkset. */
+  readonly isWarmup?: boolean;
 }
 
 export function setIssues(set: SetInput, path: string): ValidationIssue[] {
@@ -91,7 +93,8 @@ export interface SessionDraft {
 
 /**
  * Valideert een sessie als geheel. In v1 mag een oefening maar één keer per sessie
- * voorkomen, en elk setnummer maar één keer per oefening.
+ * voorkomen, en elk setnummer maar één keer per oefening. Opwarmsets en werksets hebben
+ * elk hun eigen nummering: W1 en S1 mogen naast elkaar bestaan.
  */
 export function validateSessionDraft<T extends SessionDraft>(session: T): Result<T> {
   const issues: ValidationIssue[] = [];
@@ -110,14 +113,15 @@ export function validateSessionDraft<T extends SessionDraft>(session: T): Result
     }
     seenExercises.add(entry.exerciseId);
 
-    const seenSets = new Set<number>();
+    const seenSets = new Set<string>();
     entry.sets.forEach((set, j) => {
       const setPath = `${path}.sets[${j}]`;
       issues.push(...setIssues(set, setPath));
-      if (seenSets.has(set.setNumber)) {
-        issues.push(issue(setPath, 'set_number_twice', 'Dit setnummer is al gelogd.'));
+      const key = `${set.isWarmup ? 'W' : 'S'}${set.setNumber}`;
+      if (seenSets.has(key)) {
+        issues.push(issue(setPath, 'set_number_twice', `Set ${key} is al gelogd.`));
       }
-      seenSets.add(set.setNumber);
+      seenSets.add(key);
     });
   });
 

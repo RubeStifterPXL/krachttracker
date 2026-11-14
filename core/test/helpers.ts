@@ -23,6 +23,8 @@ export interface SessionOptions {
   sessionPrefix?: string;
   /** Uur (UTC) waarop de sessie startte. */
   hourUtc?: number;
+  /** Opwarmsets (eigen nummering W1, W2, …) in plaats van werksets. */
+  warmup?: boolean;
 }
 
 function isRange(r: RepRange | Record<number, RepRange>): r is RepRange {
@@ -43,14 +45,17 @@ export function session(
   const sessionId = `${opts.sessionPrefix ?? 'sess'}-${String(day).padStart(4, '0')}`;
   const range = opts.range ?? R_6_10;
 
+  const isWarmup = opts.warmup ?? false;
+
   return sets.map(([weightKg, reps], i) => {
     const setNumber = i + 1;
     return {
-      id: `${sessionId}-${exerciseId}-s${setNumber}`,
+      id: `${sessionId}-${exerciseId}-${isWarmup ? 'w' : 's'}${setNumber}`,
       sessionId,
       sessionStartedAt: startedAt,
       exerciseId,
       setNumber,
+      isWarmup,
       weightKg,
       reps,
       rir: null,
