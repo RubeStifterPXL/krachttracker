@@ -475,6 +475,18 @@ describe('restore naar een oudere database', () => {
 });
 
 describe('seed', () => {
+  it('alle seed-oefeningen hebben een vaste, letterlijk in de migratie opgenomen UUID', async () => {
+    const seed = env.TEST_MIGRATIONS.find((m) => m.name.includes('seed_exercises'));
+    const sql = (seed?.queries ?? []).join('\n');
+    const UUID = /'([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})'/g;
+    const literal = [...sql.matchAll(UUID)].map((m) => m[1]);
+
+    const pulled = (await sync({}, 0)).changes.exercises.map((e) => e.id);
+    expect(pulled).toHaveLength(SEEDED_EXERCISES);
+    expect(new Set(literal).size).toBe(SEEDED_EXERCISES);
+    expect([...pulled].sort()).toEqual([...literal].sort());
+  });
+
   it('opnieuw seeden: geen duplicaten, eigen aanpassingen blijven, cursor gaat niet terug', async () => {
     const all = await sync({}, 0);
     const bench = all.changes.exercises.find((e) => e.id === BENCH);
