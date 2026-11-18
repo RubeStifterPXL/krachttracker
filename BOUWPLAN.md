@@ -115,56 +115,79 @@ Elke fase eindigt met een testbaar resultaat (✅).
   (`npm run test:api`, 20 requests / 64 assertions) tegen `npm run dev`.
 - Nog open, bewust: geen paginering in de pull (voldoende voor jaren data van 1 gebruiker).
 
-## Fase 3 — Auth (passkey)
+## Fase 3 — Auth (passkey) — AFGEROND 2026-11-18
 - WebAuthn via `@simplewebauthn/server` + `/browser`.
 - Meerdere passkeys per account. Registratie blijft open tot er **minstens 2** passkeys
   zijn (gsm + laptop) en wordt dan expliciet gesloten.
 - **Noodpad:** script `npm run reopen-registration` genereert een eenmalige herstelcode,
   slaat alleen de **SHA-256-hash** op in D1 (nooit de code zelf, nooit gelogd) en toont de
   code één keer in jouw terminal. Code vervalt na gebruik of na 15 min.
-- Sessiecookie 1 jaar: `__Host-session`, HttpOnly, Secure, SameSite=Strict, rollend verlengd.
+- Sessiecookie 1 jaar: `__Host-kt_session`, HttpOnly, Secure, SameSite=Strict, rollend verlengd.
 - Alle muterende `/api`-endpoints controleren de Origin-header (CSRF).
 - Rate-limit op login (20 / 5 min per IP) en op het inwisselen van een code
   (5 / 15 min per IP, 30 / 15 min over alle IP's).
-- ✅ Lokaal: 2 passkeys registreren, registratie dicht, herstelscript heropent één keer.
+- ✅ Lokaal getest door Rube (2026-11-18, Chrome op localhost:5180): inloggen met passkey,
+  F5 blijft ingelogd, uitloggen, opnieuw inloggen; schoolproject op 5173 ongestoord.
+  Registratie sluiten met ≥ 2 passkeys en het noodpad zijn automatisch getest; met echte
+  passkeys op gsm + laptop gebeurt dat in productie (fase 3b).
 
-### ⏸️ OVERDRACHT — fase 3 is HALF AF, gepauzeerd op 2026-11-14 (NIET gecommit)
-Laatste commit: `789fde3` (aanvulling fase 2). Alles hieronder staat als ongecommitte
-wijziging in de werkmap. **Begin een volgende sessie met `npm run check`.**
+### ✅ OVERDRACHT — stand na fase 3 (2026-11-18)
+Gemerged naar `main` en gepusht naar de private repo
+https://github.com/RubeStifterPXL/krachttracker (branches `main` en `fase-3-auth`).
+Commits staan op het noreply-adres `192422798+RubeStifterPXL@users.noreply.github.com`
+(`git config user.email` lokaal voor deze repo). `npm run check`: 249 tests groen;
+`npm run test:api` (Postman) 2× na elkaar groen: 24 requests, 71 assertions.
 
-**Ontwerpkeuze (wijkt bewust af van "registratie staat open"):** een passkey registreren
-vereist ALTIJD een ingelogde sessie óf een eenmalige code, ook bij de allereerste setup.
-Anders kan elke bezoeker in het open venster een eigen passkey registreren. Codes komen van
-`npm run reopen-registration` (eerste setup + noodpad) of van een ingelogd toestel
-(`POST /api/auth/enroll/code`, voor gsm → laptop). `registration_open = 0` blokkeert alles;
-sluiten vraagt ≥ 2 passkeys (of `force`). Nog aan Rube voor te leggen en in CLAUDE.md te zetten.
+**Wat er in fase 3 bijkwam (details in CLAUDE.md):**
+- Passkey-auth: `worker/src/auth/` (sessies, codes, grants, rate-limit in D1),
+  migraties `0003_auth.sql` en `0004_enroll_failures.sql`.
+- Registreren kan alleen met een sessie of een eenmalige code (ook bij de eerste setup).
+- Codes: 125 bits; na 5 foute pogingen in totaal vervallen alle openstaande codes.
+- CSRF: Origin-controle op alle muterende `/api`-routes; RP-ID en origin uit config
+  (`APP_ORIGIN`, `RP_ID`, `worker/src/config.ts`, fail closed).
+- Client-sync in `/core`: `planAfterSync` (clock-correctie, zichtbare foutenlijst,
+  fullResync) en `syncedNow` (klokverschil); `/api/sync` geeft `serverTime`.
+- Login-UI in `web/src/auth/` (pure logica in `state.ts`, getest in vitest-project `web`).
+- Isolatie lokaal: poort 5180 (strictPort), cookies `__Host-kt_session`/`__Host-kt_enroll`.
+- Postman: `npm run test:api` = `postman/run.mjs` (tijdelijke dev-sessie, token via
+  `--env-var`, achteraf opgeruimd). Pas `postman/generate-collection.mjs` aan, niet de JSON.
 
-**Klaar en getest (94 Worker-tests groen, incl. mutatiechecks op elke beveiligingsregel):**
-- `worker/migrations/0003_auth.sql` — passkeys, sessies, challenges, codes, grants, rate_limits.
-- `worker/src/auth/` — `crypto.ts`, `session.ts`, `ratelimit.ts`, `routes.ts`
-  (status, enroll/redeem, enroll/code, register/*, login/*, logout, passkeys, registration/close).
-- `worker/src/api.ts` — Origin-check, sessie-middleware, 401 buiten de publieke paden.
-- `worker/test/auth.test.ts` + `authenticator.ts` (software-passkey) ; `helpers.ts` stuurt
-  nu standaard de testsessie + Origin mee.
-- `worker/scripts/` — `reopen-registration.mjs` (ook `-- --remote`), `dev-session.mjs`
-  (alleen lokaal; token in `.dev-session`, door git genegeerd), `d1.mjs`, `enroll-code.mjs`.
-  `reopen-registration` is echt gedraaid tegen `npm run dev`: code inwisselen werkt één keer.
+**Open punten die naar later schuiven:**
+- Client-sync is nog niet gekoppeld aan IndexedDB (fase 4).
+- Service worker bestaat nog niet; regels staan bij fase 4.
 
-**Nog te doen:**
-1. `npm run check` draaien: typecheck van `worker/test` en lint zijn sinds de auth-tests
-   NIET meer gedraaid; ook prettier nog niet.
-2. `npm run dev:session` nog niet uitgevoerd/getest.
-3. Postman: `postman/generate-collection.mjs` aanpassen — op elk verzoek
-   `Cookie: __Host-session={{sessionToken}}` en `Origin: {{baseUrl}}`; token uit
-   `.dev-session` meegeven (wrapper-script of `--env-var`); requests toevoegen voor
-   401 zonder cookie en 403 met vreemde Origin. Daarna `npm run test:api` tegen `npm run dev`.
-4. ✅ (2026-11-18) Login-UI in `web/src/auth/`: inloggen, code gebruiken + registreren,
-   passkeys tonen/verwijderen, code voor ander toestel, registratie sluiten (met force-
-   waarschuwing bij < 2 passkeys), uitloggen. Offline en eerder ingelogd = app opent toch.
-   Lokaal getest tot aan de passkey-dialoog (foute code → melding, juiste code → registreren).
-   De passkey-dialoog zelf (Windows Hello / gsm) nog door Rube te testen.
-5. README + CLAUDE.md bijwerken (auth-keuzes hierboven), fase 3 als afgerond markeren, committen.
-6. Door Rube zelf: echte test met passkey op gsm + laptop.
+### ▶️ VOORBEREIDING fase 3b (nog NIETS aangemaakt in Cloudflare)
+Regel: Claude maakt niets aan in het Cloudflare-account (D1, R2, Worker, secrets, routes)
+zonder expliciete bevestiging per stap. Lokaal bouwen en testen mag wel.
+
+**Wat Rube zelf doet:**
+1. `npx wrangler login` (vanuit `worker/`), daarna `npx wrangler whoami` en de
+   account-naam + `*.workers.dev`-subdomein aan Claude doorgeven. Dat bepaalt de
+   productie-URL, bv. `https://fitnesstracker.<subdomein>.workers.dev`.
+2. Per stap bevestigen wat Claude in het account aanmaakt (zie hieronder).
+3. Na de deploy: `npm run reopen-registration -- --remote` in de eigen terminal (de code
+   verschijnt alleen daar), daarna op de productie-URL:
+   a. gsm: code gebruiken → passkey aanmaken;
+   b. op de gsm: Account → "Ander toestel toevoegen" → code;
+   c. laptop: die code gebruiken → passkey aanmaken;
+   d. Account → "Registratie sluiten" (pas met 2 passkeys).
+   De lokale passkey (RP-ID `localhost`) werkt NIET in productie.
+4. In claude.ai: Customize > Connectors → connector met de productie-URL + `/mcp`
+   toevoegen en de OAuth-flow doorlopen (inloggen met de passkey op de authorize-pagina).
+
+**Wat Claude doet, elke stap pas na bevestiging (in deze volgorde):**
+1. Lokaal (geen account nodig): `@cloudflare/workers-oauth-provider` + `/mcp` met de
+   dummy-tool `ping`, authorize-pagina achter de passkey-sessie, tests (o.a. `/mcp`
+   zonder token → 401, met token zonder Origin-header → 200). Commit op `fase-3b-mcp`.
+2. Account: `wrangler d1 create fitnesstracker` → echte `database_id` in
+   `wrangler.jsonc`; migraties remote toepassen.
+3. Account: R2-bucket `fitnesstracker-backups` aanmaken (nodig voor de binding; de cron
+   zelf volgt in fase 7).
+4. Account: KV-namespace voor de OAuth-provider (als die dat vereist) aanmaken.
+5. `env.production.vars`: `APP_ORIGIN` = productie-URL, `RP_ID` = de hostnaam.
+6. `npm run build` + `wrangler deploy` (productie). Daarna `/api/health` en
+   `/api/auth/status` controleren.
+7. Nooit: `.dev-session`/`dev:session` tegen productie (het script weigert `--remote`).
 
 Let op bij shell-commando's: geen backticks of `\u0000` in `node -e`/heredocs (de shell
 verminkt ze) — gebruik de Write/Edit-tools voor code.
