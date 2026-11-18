@@ -197,6 +197,18 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
 
 ## Fase 4 — PWA: kracht loggen, offline-first
 - Service worker (app-shell precache), Dexie + sync-queue (retry met backoff).
+- Service-worker-regels (2026-11-18):
+  * Een nieuwe versie vervangt de oude altijd: `skipWaiting()` + `clients.claim()`, plus
+    een melding "Nieuwe versie, herlaad" als er nog een open formulier is (een set die
+    halverwege ingevuld is gaat niet verloren). Oude caches met een andere versienaam
+    worden in `activate` gewist.
+  * Scope = alleen de eigen origin en paden: registreren met `scope: '/'` op de eigen
+    poort (5180). `/api/*` wordt NOOIT uit de cache bediend (network-only), zodat sync,
+    auth en de sessiecookie altijd de echte server raken.
+  * Een service worker geldt per origin (inclusief poort). Een SW van een ander
+    localhost-project (bv. op 5173) kan de krachttracker op 5180 dus niet overnemen, en
+    omgekeerd. Test: na een nieuwe build toont het toestel binnen één herlaadbeurt de
+    nieuwe versie.
 - Logscherm: per set "S1 32 kg · 6–10", invoer gewicht/reps/RIR(opt.)/notitie,
   grote +/– (stap = increment_kg / 1 rep). Geen vorige reps.
 - Beheer oefeningen (toggle "zelfde range voor alle sets") en sjablonen.
