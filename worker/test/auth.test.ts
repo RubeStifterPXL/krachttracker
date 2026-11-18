@@ -149,7 +149,7 @@ describe('zonder sessie', () => {
     const res = await rawCall('/api/exercises', { headers: { Cookie: SESSION_COOKIE_HEADER } });
     expect(res.status).toBe(401); // de testsessie is in beforeEach gewist
     const forged = await rawCall('/api/exercises', {
-      headers: { Cookie: '__Host-session=verzonnen' },
+      headers: { Cookie: '__Host-kt_session=verzonnen' },
     });
     expect(forged.status).toBe(401);
   });
@@ -177,12 +177,12 @@ describe('eerste setup met een eenmalige code', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, passkey: { name: 'gsm' }, passkeyCount: 1 });
 
-    const sessionCookie = device.setCookieLog.find((l) => l.startsWith('__Host-session='));
+    const sessionCookie = device.setCookieLog.find((l) => l.startsWith('__Host-kt_session='));
     expect(sessionCookie).toMatch(
       /; Path=\/; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict$/,
     );
     expect(sessionCookie).not.toMatch(/Domain=/i);
-    expect(device.cookies.has('__Host-enroll')).toBe(false); // grant is opgeruimd
+    expect(device.cookies.has('__Host-kt_enroll')).toBe(false); // grant is opgeruimd
 
     expect(await device.status()).toEqual({
       authenticated: true,
@@ -197,7 +197,7 @@ describe('eerste setup met een eenmalige code', () => {
   it('de code staat alleen gehasht in de database, en het sessietoken ook', async () => {
     const { device } = await setupFirstDevice();
     const code = await cliReopen();
-    const token = device.cookies.get('__Host-session') as string;
+    const token = device.cookies.get('__Host-kt_session') as string;
 
     const dump = JSON.stringify(
       await Promise.all(
@@ -228,12 +228,12 @@ describe('eerste setup met een eenmalige code', () => {
   it('de ingewisselde code geeft recht op precies één passkey', async () => {
     const device = new Device();
     await device.post('/api/auth/enroll/redeem', { code: await cliReopen() });
-    const grant = device.cookies.get('__Host-enroll') as string;
+    const grant = device.cookies.get('__Host-kt_enroll') as string;
     expect((await device.register(await SoftAuthenticator.create())).status).toBe(200);
 
     // Een aanvaller die de grant-cookie kopieerde, kan er geen tweede passkey mee maken.
     const thief = new Device('203.0.113.9');
-    thief.cookies.set('__Host-enroll', grant);
+    thief.cookies.set('__Host-kt_enroll', grant);
     expect((await thief.post('/api/auth/register/options')).status).toBe(403);
   });
 
@@ -410,7 +410,7 @@ describe('inloggen en uitloggen', () => {
     const res = await fresh.login(passkey);
     expect(res.status).toBe(200);
     expect(fresh.setCookieLog.at(-1)).toMatch(
-      /^__Host-session=.+; HttpOnly; Secure; SameSite=Strict$/,
+      /^__Host-kt_session=.+; HttpOnly; Secure; SameSite=Strict$/,
     );
     expect((await fresh.fetch('/api/exercises')).status).toBe(200);
 
@@ -494,14 +494,14 @@ describe('inloggen en uitloggen', () => {
 
   it('uitloggen maakt de sessie ongeldig, ook voor wie de cookie kopieerde', async () => {
     const { device } = await setupFirstDevice();
-    const stolen = device.cookies.get('__Host-session') as string;
+    const stolen = device.cookies.get('__Host-kt_session') as string;
 
     expect((await device.post('/api/auth/logout')).status).toBe(200);
-    expect(device.cookies.has('__Host-session')).toBe(false);
+    expect(device.cookies.has('__Host-kt_session')).toBe(false);
     expect((await device.fetch('/api/exercises')).status).toBe(401);
 
     const res = await rawCall('/api/exercises', {
-      headers: { Cookie: `__Host-session=${stolen}` },
+      headers: { Cookie: `__Host-kt_session=${stolen}` },
     });
     expect(res.status).toBe(401);
   });
@@ -527,7 +527,7 @@ describe('inloggen en uitloggen', () => {
       .run();
     await device.fetch('/api/exercises');
     expect(device.setCookieLog.at(-1)).toMatch(
-      /^__Host-session=.+Max-Age=31536000; HttpOnly; Secure; SameSite=Strict$/,
+      /^__Host-kt_session=.+Max-Age=31536000; HttpOnly; Secure; SameSite=Strict$/,
     );
     const row = await env.DB.prepare('SELECT expires_at FROM auth_sessions').first<{
       expires_at: string;
@@ -755,5 +755,29 @@ describe('RP-ID en origin komen uit config, niet uit het verzoek', () => {
       origin: 'https://fit.example.com',
       rpID: 'example.com',
     });
+  });
+});
+
+describe('unieke cookienamen (cookies op localhost gelden voor alle poorten)', () => {
+  it('sessiecookie heet __Host-kt_session; de oude naam __Host-session geeft geen toegang', async () => {
+    const { device } = await setupFirstDevice();
+    expect(device.setCookieLog.some((l) => l.startsWith('__Host-kt_session='))).toBe(true);
+    expect(device.setCookieLog.some((l) => l.startsWith('__Host-session='))).toBe(false);
+
+    const token = device.cookies.get('__Host-kt_session') as string;
+    const viaOld = await rawCall('/api/exercises', {
+      headers: { Cookie: `__Host-session=${token}` },
+    });
+    expect(viaOld.status).toBe(401);
+    const viaNew = await rawCall('/api/exercises', {
+      headers: { Cookie: `__Host-kt_session=${token}` },
+    });
+    expect(viaNew.status).toBe(200);
+  });
+
+  it('de registratie-grant heet __Host-kt_enroll', async () => {
+    const device = new Device();
+    await device.post('/api/auth/enroll/redeem', { code: await cliReopen() });
+    expect(device.setCookieLog.some((l) => l.startsWith('__Host-kt_enroll='))).toBe(true);
   });
 });

@@ -49,7 +49,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -120,7 +120,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -170,7 +170,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Content-Type",
@@ -217,7 +217,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -260,7 +260,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -315,7 +315,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -370,7 +370,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -424,7 +424,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -468,7 +468,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -521,7 +521,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -565,7 +565,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -620,7 +620,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -675,7 +675,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -728,7 +728,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -772,7 +772,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -825,7 +825,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -867,7 +867,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -910,7 +910,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -962,7 +962,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -1013,7 +1013,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -1066,7 +1066,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -1122,7 +1122,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",
@@ -1172,7 +1172,7 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "__Host-session={{sessionToken}}"
+            "value": "__Host-kt_session={{sessionToken}}"
           },
           {
             "key": "Origin",

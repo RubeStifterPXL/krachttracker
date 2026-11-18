@@ -9,7 +9,7 @@ export const ORIGIN = 'http://localhost';
 /** Testsessie die de setup vóór elke test in de database zet (alleen als hash). */
 export const TEST_SESSION_TOKEN = 'test-sessie-token';
 export const TEST_PASSKEY_ID = 'test-passkey';
-export const SESSION_COOKIE_HEADER = `__Host-session=${TEST_SESSION_TOKEN}`;
+export const SESSION_COOKIE_HEADER = `__Host-kt_session=${TEST_SESSION_TOKEN}`;
 
 /** Verzoek zoals de app het stuurt: ingelogd (testsessie) en met de juiste Origin. */
 export function call(path: string, init: RequestInit = {}): Promise<Response> {

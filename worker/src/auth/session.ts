@@ -4,8 +4,11 @@ import { randomToken, sha256Hex } from './crypto';
  * `__Host-`: de browser aanvaardt de cookie alleen met Secure, Path=/ en zonder Domain,
  * dus een subdomein of een http-pagina kan ze nooit zetten of overschrijven.
  */
-export const SESSION_COOKIE = '__Host-session';
-export const ENROLL_COOKIE = '__Host-enroll';
+// Unieke namen ("kt" = krachttracker): cookies op localhost gelden voor ALLE poorten, dus
+// een generieke naam als "session" botst met andere lokale projecten.
+// __Host-: de browser dwingt Secure, Path=/ en geen Domain af.
+export const SESSION_COOKIE = '__Host-kt_session';
+export const ENROLL_COOKIE = '__Host-kt_enroll';
 
 export const SESSION_TTL_SECONDS = 365 * 24 * 60 * 60;
 export const ENROLL_GRANT_TTL_SECONDS = 15 * 60;

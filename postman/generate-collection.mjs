@@ -35,7 +35,7 @@ function req(
     });
   }
   const request = { method, header: [], url };
-  if (auth) request.header.push({ key: 'Cookie', value: '__Host-session={{sessionToken}}' });
+  if (auth) request.header.push({ key: 'Cookie', value: '__Host-kt_session={{sessionToken}}' });
   if (origin !== null) request.header.push({ key: 'Origin', value: origin });
   if (body !== undefined) {
     request.header.push({ key: 'Content-Type', value: 'application/json' });
