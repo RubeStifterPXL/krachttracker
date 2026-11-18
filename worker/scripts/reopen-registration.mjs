@@ -33,7 +33,8 @@ Registratie staat open op de ${isRemote ? 'PRODUCTIE-database' : 'lokale dev-dat
   Eenmalige code:  ${code}
 
   • Geldig tot ${expires.toLocaleTimeString('nl-BE')} (${TTL_MINUTES} minuten), voor precies één passkey.
-  • Open de app, kies "Code invoeren" en registreer je passkey.
-  • Registreer daarna je tweede toestel (in de app: "Code voor ander toestel")
-    en sluit de registratie weer.
+  • Open de app, vul de code in bij "Code gebruiken" en maak je passkey aan.
+  • Na 5 foute pogingen (van wie dan ook) vervalt de code: draai dit script dan opnieuw.
+  • Registreer daarna je tweede toestel (Account → "Ander toestel toevoegen")
+    en sluit de registratie weer (Account → "Registratie sluiten").
 `);

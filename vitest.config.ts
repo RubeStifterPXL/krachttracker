@@ -16,6 +16,10 @@ export default defineConfig({
         },
       },
       {
+        // Pure UI-logica van de PWA (geen DOM nodig).
+        test: { name: 'web', root: './web', include: ['test/**/*.test.ts'] },
+      },
+      {
         // Draait in de echte Workers-runtime (Miniflare) met een lokale D1 per test.
         plugins: [
           cloudflareTest(async () => ({

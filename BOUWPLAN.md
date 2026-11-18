@@ -158,9 +158,11 @@ sluiten vraagt ≥ 2 passkeys (of `force`). Nog aan Rube voor te leggen en in CL
    `Cookie: __Host-session={{sessionToken}}` en `Origin: {{baseUrl}}`; token uit
    `.dev-session` meegeven (wrapper-script of `--env-var`); requests toevoegen voor
    401 zonder cookie en 403 met vreemde Origin. Daarna `npm run test:api` tegen `npm run dev`.
-4. Minimale login-UI in `web/` met `@simplewebauthn/browser` (al geïnstalleerd): inloggen,
-   code invoeren + registreren, passkeys tonen, code voor ander toestel, registratie sluiten,
-   uitloggen.
+4. ✅ (2026-11-18) Login-UI in `web/src/auth/`: inloggen, code gebruiken + registreren,
+   passkeys tonen/verwijderen, code voor ander toestel, registratie sluiten (met force-
+   waarschuwing bij < 2 passkeys), uitloggen. Offline en eerder ingelogd = app opent toch.
+   Lokaal getest tot aan de passkey-dialoog (foute code → melding, juiste code → registreren).
+   De passkey-dialoog zelf (Windows Hello / gsm) nog door Rube te testen.
 5. README + CLAUDE.md bijwerken (auth-keuzes hierboven), fase 3 als afgerond markeren, committen.
 6. Door Rube zelf: echte test met passkey op gsm + laptop.
 
