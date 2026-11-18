@@ -6,6 +6,7 @@ import {
 import { getSession } from '../auth/session';
 import { appConfig } from '../config';
 import type { Env } from '../env';
+import { isAllowedRedirect } from './redirects';
 
 /**
  * /authorize: de toestemmingspagina van de OAuth-flow (claude.ai → krachttracker).
@@ -76,7 +77,12 @@ fetch('/api/auth/status', { credentials: 'same-origin' }).then((r) => r.json()).
   );
 }
 
-function consentPage(details: ConsentDescription, handle: string, headers: Headers): Response {
+function consentPage(
+  details: ConsentDescription,
+  redirectUri: string,
+  handle: string,
+  headers: Headers,
+): Response {
   const verified = details.clientDomain
     ? `Gepubliceerd door <strong>${escape(details.clientDomain)}</strong>.`
     : 'Deze app registreerde zichzelf; de naam is niet geverifieerd.';
@@ -84,6 +90,7 @@ function consentPage(details: ConsentDescription, handle: string, headers: Heade
     'Toegang geven',
     `<h1>${escape(details.clientName)} toegang geven?</h1>
 <p>${verified} De toegang gaat naar <strong>${escape(details.redirectHost)}</strong>.</p>
+<p class="muted">Redirect-URI: <code>${escape(redirectUri)}</code></p>
 ${details.redirectIsLoopback ? '<p class="warn"><strong>Dit stuurt toegang naar een app op deze computer.</strong> Ga alleen verder als je daar net zelf de koppeling startte.</p>' : ''}
 <p class="muted">Alleen <strong>lezen</strong>: historie, doelen, PR's, volume en gewicht. Er kan niets gewijzigd of verwijderd worden.</p>
 <form method="post">
@@ -120,11 +127,15 @@ export async function handleAuthorize(request: Request, env: Env): Promise<Respo
   try {
     if (request.method === 'GET') {
       const authRequest = await oauth.parseAuthRequest(request);
+      // Tweede controle naast de registratie: nooit een code naar een andere bestemming.
+      if (!isAllowedRedirect(authRequest.redirectUri, env)) {
+        return page('Geweigerd', '<h1>Deze redirect-URI is niet toegestaan.</h1>', 400);
+      }
       const session = await getSession(env.DB, request, Date.now());
       if (!session) return loginNeededPage();
       const details = await oauth.describeConsent(authRequest);
       const consent = await oauth.beginConsent(authRequest);
-      return consentPage(details, consent.handle, consent.headers);
+      return consentPage(details, authRequest.redirectUri, consent.handle, consent.headers);
     }
 
     if (request.method === 'POST') {

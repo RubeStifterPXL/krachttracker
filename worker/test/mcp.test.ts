@@ -1,6 +1,9 @@
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { readOnlyDb } from '../src/mcp/readonly-db';
+import { getOAuthApi } from '@cloudflare/workers-oauth-provider';
+import { providerOptions } from '../src/index';
+import { isAllowedRedirect } from '../src/oauth/redirects';
 import { BENCH, ORIGIN, SEEDED_EXERCISES, SESSION_COOKIE_HEADER } from './helpers';
 
 /**
@@ -303,5 +306,110 @@ describe('MCP is ALLEEN LEZEND: schrijven is onmogelijk', () => {
     await expect(async () => db.batch([])).rejects.toThrow(/alleen lezen/i);
     await expect(async () => db.exec('DELETE FROM sets')).rejects.toThrow(/alleen lezen/i);
     expect((await db.prepare('SELECT 1 AS n').first<{ n: number }>())?.n).toBe(1);
+  });
+});
+
+describe('redirect-URI-allowlist', () => {
+  const register = (redirect_uris: string[], ip = '203.0.113.9') =>
+    fetchWorker('/oauth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip },
+      body: JSON.stringify({
+        client_name: 'Allowlist-test',
+        redirect_uris,
+        token_endpoint_auth_method: 'none',
+        grant_types: ['authorization_code'],
+        response_types: ['code'],
+      }),
+    });
+
+  it('productie: alleen de callback van claude.ai, geen localhost of andere sites', () => {
+    const prod = {
+      APP_ORIGIN: 'https://fitnesstracker.rube.workers.dev',
+      RP_ID: 'fitnesstracker.rube.workers.dev',
+    };
+    expect(isAllowedRedirect('https://claude.ai/api/mcp/auth_callback', prod)).toBe(true);
+    for (const uri of [
+      'http://127.0.0.1:33418/callback',
+      'http://localhost:6274/oauth/callback',
+      'https://claude.ai/api/mcp/auth_callback/extra',
+      'https://claude.ai/api/mcp/auth_callback?x=1',
+      'https://claude.ai.kwaadaardig.example/api/mcp/auth_callback',
+      'http://claude.ai/api/mcp/auth_callback',
+      'https://kwaadaardig.example/cb',
+      'niet-een-url',
+    ]) {
+      expect(isAllowedRedirect(uri, prod), uri).toBe(false);
+    }
+  });
+
+  it('lokaal (APP_ORIGIN localhost): ook loopback-redirects voor de testclient', () => {
+    const local = { APP_ORIGIN: 'http://localhost:5180', RP_ID: 'localhost' };
+    expect(isAllowedRedirect('http://127.0.0.1:33418/callback', local)).toBe(true);
+    expect(isAllowedRedirect('http://localhost:6274/oauth/callback', local)).toBe(true);
+    expect(isAllowedRedirect('https://claude.ai/api/mcp/auth_callback', local)).toBe(true);
+    expect(isAllowedRedirect('https://kwaadaardig.example/cb', local)).toBe(false);
+    expect(isAllowedRedirect('http://192.168.1.5:33418/cb', local)).toBe(false);
+  });
+
+  it('registratie met een andere redirect-URI wordt geweigerd', async () => {
+    const res = await register(['https://kwaadaardig.example/cb']);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'invalid_redirect_uri' });
+    const mixed = await register([REDIRECT, 'https://kwaadaardig.example/cb']);
+    expect(mixed.status).toBe(400);
+  });
+
+  it('authorize met een niet-geregistreerde redirect-URI wordt geweigerd (geen redirect)', async () => {
+    const clientId = await registerClient();
+    const { challenge } = await pkce();
+    const url = authorizeUrl(clientId, challenge).replace(
+      encodeURIComponent(REDIRECT),
+      encodeURIComponent('https://kwaadaardig.example/cb'),
+    );
+    const res = await fetchWorker(url, {
+      redirect: 'manual',
+      headers: { Cookie: SESSION_COOKIE_HEADER },
+    });
+    expect(res.status).toBe(400);
+    expect(res.headers.get('Location')).toBeNull();
+  });
+
+  it('de toestemmingspagina toont de volledige redirect-URI', async () => {
+    const clientId = await registerClient();
+    const { challenge } = await pkce();
+    const res = await fetchWorker(authorizeUrl(clientId, challenge), {
+      headers: { Cookie: SESSION_COOKIE_HEADER },
+    });
+    expect(await res.text()).toContain(REDIRECT);
+  });
+});
+
+describe('redirect-URI-allowlist: tweede controle bij /authorize', () => {
+  it('ook een client die de registratie omzeilde (vooraf geregistreerd) krijgt geen code naar een andere site', async () => {
+    const oauth = getOAuthApi(providerOptions(env), env);
+    const client = await oauth.createClient({
+      clientName: 'Vooraf geregistreerd',
+      redirectUris: ['https://kwaadaardig.example/cb'],
+      tokenEndpointAuthMethod: 'none',
+    });
+    const { challenge } = await pkce();
+    const q = new URLSearchParams({
+      response_type: 'code',
+      client_id: client.clientId,
+      redirect_uri: 'https://kwaadaardig.example/cb',
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      state: 's',
+      scope: 'mcp:read',
+      resource: RESOURCE,
+    });
+    const res = await fetchWorker(`/authorize?${q}`, {
+      redirect: 'manual',
+      headers: { Cookie: SESSION_COOKIE_HEADER },
+    });
+    expect(res.status).toBe(400);
+    expect(res.headers.get('Location')).toBeNull();
+    expect(await res.text()).not.toMatch(/name="handle"/);
   });
 });
