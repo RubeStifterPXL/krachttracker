@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { isCanonicalTimestamp, planAfterSync, type OutboxEntry } from '@fit/core';
 import {
   BENCH,
   benchTargets,
@@ -274,6 +275,42 @@ describe('sync: validatie', () => {
     const corrected = await sync({ sets: [{ ...row, updatedAt: new Date().toISOString() }] });
     expect(corrected.rejected).toEqual([]);
     expect(corrected.results.sets?.applied).toEqual(['klok']);
+  });
+
+  it('client-lus: clock-rij gecorrigeerd met serverTime en opnieuw gepusht, validation-rij in de foutenlijst', async () => {
+    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const sent: OutboxEntry[] = [
+      { entity: 'sessions', row: S },
+      { entity: 'sets', row: setRow({ id: 'klok-lus', sessionId: S.id, updatedAt: future }) },
+      {
+        entity: 'sets',
+        row: setRow({ id: 'fout-lus', sessionId: S.id, setNumber: 2, weightKg: -5 }),
+      },
+    ];
+    const toChanges = (entries: readonly OutboxEntry[]) => {
+      const out: Record<string, unknown[]> = {};
+      for (const e of entries) (out[e.entity] ??= []).push(e.row);
+      return out;
+    };
+
+    const first = await sync(toChanges(sent));
+    expect(isCanonicalTimestamp(first.serverTime)).toBe(true);
+    expect(Math.abs(Date.parse(first.serverTime) - Date.now())).toBeLessThan(60_000);
+
+    const plan = planAfterSync({
+      queue: sent,
+      sent,
+      outcome: first,
+      localRows: [],
+      clientNow: future,
+    });
+    expect(plan.failures.map((f) => f.entry.row.id)).toEqual(['fout-lus']);
+    expect(plan.queue.map((e) => e.row.id)).toEqual(['klok-lus']);
+
+    const second = await sync(toChanges(plan.queue));
+    expect(second.rejected).toEqual([]);
+    expect(await storedSet('klok-lus')).toBeDefined();
+    expect(await storedSet('fout-lus')).toBeUndefined();
   });
 
   it('een ongeldige rij met een foute klok krijgt reden "validation" (hersyncen helpt niet)', async () => {

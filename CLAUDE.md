@@ -161,3 +161,9 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   dat veilig: nieuwere serverrijen blijven staan) en neemt de volledige pull over.
 - Seed-oefeningen hebben vaste UUID's; opnieuw seeden maakt geen duplicaten, overschrijft
   geen eigen aanpassingen en brengt een verwijderde oefening niet terug.
+- Client-sync (2026-11-18): de afhandeling van een sync-antwoord is een pure functie
+  `planAfterSync` in /core (core/src/sync-client.ts). /api/sync geeft `serverTime` mee;
+  "clock"-rijen krijgen die tijd als updated_at (en deleted_at bij een tombstone) en gaan
+  opnieuw in de wachtrij. "validation"-rijen gaan naar de foutenlijst en blijven daar tot
+  de gebruiker ze zelf wegklikt. Bij fullResync gaan alle lokale rijen opnieuw in de
+  wachtrij, behalve die in de foutenlijst.

@@ -1,4 +1,4 @@
-import type { EntityName, SessionRow, SetRow } from '@fit/core';
+import type { EntityName, RejectedRow, SessionRow, SetRow } from '@fit/core';
 import { exports } from 'cloudflare:workers';
 
 /** Bankdrukken (stang) uit de seed: range 6–10, stap 2,5 kg, 2 sets. */
@@ -34,13 +34,8 @@ export interface SyncResult {
   cursor: number;
   fullResync: boolean;
   results: Partial<Record<EntityName, { applied: string[]; ignored: string[] }>>;
-  rejected: {
-    entity: EntityName;
-    index: number;
-    id: string | null;
-    reason: 'validation' | 'clock';
-    issues: { code: string }[];
-  }[];
+  serverTime: string;
+  rejected: RejectedRow[];
   changes: Record<EntityName, any[]>;
 }
 

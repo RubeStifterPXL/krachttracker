@@ -4,6 +4,8 @@ import {
   parseRow,
   type EntityName,
   type EntityRows,
+  type RejectedRow,
+  type RejectReason,
   type ValidationIssue,
 } from '@fit/core';
 import { appliedIdsSql, fromDb, pullSql, TABLES, toDb, upsertSql } from './db/tables';
@@ -18,31 +20,18 @@ export interface SyncRequest {
   readonly changes: Partial<Record<EntityName, unknown[]>>;
 }
 
-/**
- * Waarom een rij geweigerd werd:
- *  - 'clock'      → updated_at/deleted_at ligt te ver in de toekomst. De client corrigeert de
- *                   tijd en synct de rij opnieuw.
- *  - 'validation' → de inhoud is ongeldig en wordt nooit aanvaard. De client toont de rij
- *                   in een zichtbare foutenlijst; ze verdwijnt nooit stil.
- */
-export type RejectReason = 'validation' | 'clock';
-
-export interface RejectedRow {
-  readonly entity: EntityName;
-  readonly index: number;
-  readonly id: string | null;
-  readonly reason: RejectReason;
-  readonly issues: readonly ValidationIssue[];
-}
+export type { RejectReason, RejectedRow };
 
 export interface SyncResponse {
   /** Nieuwe cursor voor de volgende sync. */
   readonly cursor: number;
   /** true als de opgegeven cursor niet (meer) bestaat; `changes` bevat dan alles. */
   readonly fullResync: boolean;
+  /** Klok van de server (canoniek ISO), waarmee de client "clock"-rijen corrigeert. */
+  readonly serverTime: string;
   /** Per entiteit: welke ids de server overnam en welke genegeerd (oudere of gelijke versie). */
   readonly results: Partial<Record<EntityName, { applied: string[]; ignored: string[] }>>;
-  /** Ongeldige rijen: worden nooit aanvaard, de client mag ze uit de wachtrij halen. */
+  /** Geweigerde rijen met reden; zie RejectReason (in /core) voor wat de client ermee doet. */
   readonly rejected: readonly RejectedRow[];
   /** Alle rijen (incl. tombstones) gewijzigd sinds `since`. */
   readonly changes: { [E in EntityName]: EntityRows[E][] };
@@ -190,5 +179,12 @@ export async function runSync(
     ]),
   ) as SyncResponse['changes'];
 
-  return { cursor, fullResync, results, rejected, changes };
+  return {
+    cursor,
+    fullResync,
+    serverTime: new Date(nowMs).toISOString(),
+    results,
+    rejected,
+    changes,
+  };
 }
