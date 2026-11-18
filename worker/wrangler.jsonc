@@ -17,8 +17,11 @@
     {
       "binding": "DB",
       "database_name": "fitnesstracker",
-      // Lokale placeholder; echte id invullen bij de eerste deploy (fase 3b).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Productie (aangemaakt 2026-11-18, regio WEUR).
+      "database_id": "0efb9b17-fb7b-4f8c-bc54-24e8745b24a1",
+      // Lokaal (npm run dev, --local) blijft de bestaande dev-database onder het oude
+      // placeholder-ID, zodat lokale passkeys en testdata niet verloren gaan.
+      "preview_database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations",
     },
   ],
