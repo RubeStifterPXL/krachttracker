@@ -175,3 +175,7 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   bewerking op een ander toestel kunnen overschrijven. Met de echte tijd beslist LWW op
   het werkelijke moment. Het plafond serverTime voorkomt dat een rij in de toekomst
   terechtkomt en later elke bewerking blokkeert.
+- Codes (2026-11-18): 25 tekens (5×5, alfabet van 32 tekens, 125 bits). Na 5 foute
+  pogingen in totaal (alle IP's samen) vervallen alle openstaande codes, dus ook de
+  herstelcode; elke nieuwe code zet de teller terug op 0 (kolom auth_state.enroll_failures).
+  Rate-limit-tellers staan in D1 (tabel rate_limits), niet in het geheugen van de Worker.

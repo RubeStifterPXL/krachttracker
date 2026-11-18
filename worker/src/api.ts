@@ -66,10 +66,7 @@ api.use('*', async (c, next) => {
   if (!SAFE_METHODS.has(c.req.method)) {
     const origin = c.req.header('Origin');
     if (!origin || origin !== new URL(c.req.url).origin) {
-      return c.json(
-        { error: 'bad_origin', message: 'Verzoek komt niet van de app zelf.' },
-        403,
-      );
+      return c.json({ error: 'bad_origin', message: 'Verzoek komt niet van de app zelf.' }, 403);
     }
   }
   return next();

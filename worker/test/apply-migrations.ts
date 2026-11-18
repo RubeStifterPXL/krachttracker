@@ -37,7 +37,7 @@ beforeEach(async () => {
   await env.DB.batch([
     ...[...SYNCED, ...AUTH].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
     env.DB.prepare('UPDATE sync_state SET seq = 0 WHERE id = 1'),
-    env.DB.prepare('UPDATE auth_state SET registration_open = 1 WHERE id = 1'),
+    env.DB.prepare('UPDATE auth_state SET registration_open = 1, enroll_failures = 0 WHERE id = 1'),
     ...seed.queries.map((q) => env.DB.prepare(q)),
     env.DB.prepare(
       `INSERT INTO passkeys (id, public_key, counter, name, created_at)

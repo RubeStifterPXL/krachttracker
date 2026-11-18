@@ -22,7 +22,7 @@ executeSql(
     `DELETE FROM enroll_codes WHERE source = 'cli' AND consumed_at IS NULL;`,
     `INSERT INTO enroll_codes (code_hash, source, created_at, expires_at)
      VALUES ('${hash}', 'cli', '${now.toISOString()}', '${expires.toISOString()}');`,
-    `UPDATE auth_state SET registration_open = 1 WHERE id = 1;`,
+    `UPDATE auth_state SET registration_open = 1, enroll_failures = 0 WHERE id = 1;`,
   ].join('\n'),
   { remote: isRemote },
 );

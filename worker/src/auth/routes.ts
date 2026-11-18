@@ -50,7 +50,12 @@ async function passkeyCount(db: D1Database): Promise<number> {
   return row?.n ?? 0;
 }
 
-async function saveChallenge(db: D1Database, challenge: string, kind: 'register' | 'login', nowMs: number) {
+async function saveChallenge(
+  db: D1Database,
+  challenge: string,
+  kind: 'register' | 'login',
+  nowMs: number,
+) {
   await db.batch([
     db.prepare('DELETE FROM auth_challenges WHERE expires_at <= ?1').bind(iso(nowMs)),
     db
@@ -142,7 +147,8 @@ auth.post('/enroll/redeem', async (c) => {
   if (blocked) return blocked;
 
   const body = (await readJson(c)) as { code?: unknown } | undefined;
-  if (typeof body?.code !== 'string' || body.code.length > 100) return badRequest(c, 'Geef een code.');
+  if (typeof body?.code !== 'string' || body.code.length > 100)
+    return badRequest(c, 'Geef een code.');
 
   // Eén atomair statement: een code kan maar één keer verbruikt worden.
   const consumed = await c.env.DB.prepare(
@@ -154,12 +160,35 @@ auth.post('/enroll/redeem', async (c) => {
     .bind(await hashEnrollCode(body.code), iso(now))
     .first();
   if (!consumed) {
+    await countEnrollFailure(c.env.DB);
     return forbidden(c, 'code_invalid', 'Deze code is ongeldig, al gebruikt of verlopen.');
   }
 
   c.header('Set-Cookie', await createEnrollGrant(c.env.DB, now));
   return c.json({ ok: true });
 });
+
+/** Na zoveel foute codes in totaal (alle IP's samen) vervallen alle openstaande codes. */
+export const MAX_ENROLL_FAILURES = 5;
+
+/**
+ * Telt een foute code. Bij de 5e misser vervallen alle openstaande codes en gaat de teller
+ * naar 0. Eén atomaire batch, dus ook gelijktijdige pogingen tellen correct.
+ */
+async function countEnrollFailure(db: D1Database) {
+  await db.batch([
+    db.prepare('UPDATE auth_state SET enroll_failures = enroll_failures + 1 WHERE id = 1'),
+    db
+      .prepare(
+        `DELETE FROM enroll_codes WHERE consumed_at IS NULL
+         AND (SELECT enroll_failures FROM auth_state WHERE id = 1) >= ?1`,
+      )
+      .bind(MAX_ENROLL_FAILURES),
+    db
+      .prepare('UPDATE auth_state SET enroll_failures = 0 WHERE id = 1 AND enroll_failures >= ?1')
+      .bind(MAX_ENROLL_FAILURES),
+  ]);
+}
 
 /** Ingelogd toestel maakt een code voor een tweede toestel. De code wordt één keer getoond. */
 auth.post('/enroll/code', async (c) => {
@@ -170,6 +199,8 @@ auth.post('/enroll/code', async (c) => {
   const code = generateEnrollCode();
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM enroll_codes WHERE expires_at <= ?1').bind(iso(now)),
+    // Nieuwe code = schone teller voor foute pogingen.
+    c.env.DB.prepare('UPDATE auth_state SET enroll_failures = 0 WHERE id = 1'),
     c.env.DB.prepare(
       `INSERT INTO enroll_codes (code_hash, source, created_at, expires_at) VALUES (?1, 'device', ?2, ?3)`,
     ).bind(await hashEnrollCode(code), iso(now), iso(now + ENROLL_CODE_TTL_MS)),
@@ -229,11 +260,17 @@ auth.post('/register/verify', async (c) => {
   const gate = await registrationGate(c, now);
   if ('error' in gate) return gate.error;
 
-  const body = (await readJson(c)) as { response?: RegistrationResponseJSON; name?: unknown } | undefined;
+  const body = (await readJson(c)) as
+    { response?: RegistrationResponseJSON; name?: unknown } | undefined;
   const response = body?.response;
   if (!response?.response) return badRequest(c, 'Ongeldig registratie-antwoord.');
 
-  const challenge = await consumeChallenge(c.env.DB, response.response.clientDataJSON, 'register', now);
+  const challenge = await consumeChallenge(
+    c.env.DB,
+    response.response.clientDataJSON,
+    'register',
+    now,
+  );
   if (!challenge) return badRequest(c, 'De registratie is verlopen. Probeer opnieuw.');
 
   const { rpID, origin } = relyingParty(c);
@@ -246,7 +283,8 @@ auth.post('/register/verify', async (c) => {
       expectedRPID: rpID,
       requireUserVerification: true,
     });
-    if (!verification.verified || !verification.registrationInfo) throw new Error('niet geverifieerd');
+    if (!verification.verified || !verification.registrationInfo)
+      throw new Error('niet geverifieerd');
     info = verification.registrationInfo;
   } catch {
     return badRequest(c, 'De passkey kon niet geverifieerd worden.');
@@ -318,7 +356,12 @@ auth.post('/login/verify', async (c) => {
   const response = body?.response;
   if (!response?.response || typeof response.id !== 'string') return loginFailed(c);
 
-  const challenge = await consumeChallenge(c.env.DB, response.response.clientDataJSON, 'login', now);
+  const challenge = await consumeChallenge(
+    c.env.DB,
+    response.response.clientDataJSON,
+    'login',
+    now,
+  );
   if (!challenge) return loginFailed(c);
 
   const passkey = await c.env.DB.prepare(
@@ -372,7 +415,13 @@ auth.get('/passkeys', async (c) => {
   const session = c.get('session');
   const { results } = await c.env.DB.prepare(
     'SELECT id, name, created_at, last_used_at, backed_up FROM passkeys ORDER BY created_at',
-  ).all<{ id: string; name: string; created_at: string; last_used_at: string | null; backed_up: number }>();
+  ).all<{
+    id: string;
+    name: string;
+    created_at: string;
+    last_used_at: string | null;
+    backed_up: number;
+  }>();
   return c.json({
     registrationOpen: await registrationOpen(c.env.DB),
     passkeys: results.map((p) => ({
@@ -399,7 +448,8 @@ auth.delete('/passkeys/:id', async (c) => {
     c.env.DB.prepare('DELETE FROM passkeys WHERE id = ?1 RETURNING id').bind(id),
     c.env.DB.prepare('DELETE FROM auth_sessions WHERE passkey_id = ?1').bind(id),
   ]);
-  if (!deleted?.results.length) return c.json({ error: 'not_found', message: 'Passkey niet gevonden.' }, 404);
+  if (!deleted?.results.length)
+    return c.json({ error: 'not_found', message: 'Passkey niet gevonden.' }, 404);
   return c.json({ ok: true });
 });
 

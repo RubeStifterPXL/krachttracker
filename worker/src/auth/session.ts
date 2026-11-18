@@ -41,7 +41,11 @@ export interface Session {
 }
 
 /** Maakt een sessie en geeft de Set-Cookie-waarde terug. Alleen de hash wordt bewaard. */
-export async function createSession(db: D1Database, passkeyId: string, nowMs: number): Promise<string> {
+export async function createSession(
+  db: D1Database,
+  passkeyId: string,
+  nowMs: number,
+): Promise<string> {
   const token = randomToken();
   await db
     .prepare(
@@ -54,7 +58,11 @@ export async function createSession(db: D1Database, passkeyId: string, nowMs: nu
 }
 
 /** De geldige sessie van dit verzoek, of null. Verlengt ze (rollend) als ze gebruikt wordt. */
-export async function getSession(db: D1Database, request: Request, nowMs: number): Promise<Session | null> {
+export async function getSession(
+  db: D1Database,
+  request: Request,
+  nowMs: number,
+): Promise<Session | null> {
   const token = readCookie(request, SESSION_COOKIE);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
@@ -95,12 +103,18 @@ export async function createEnrollGrant(db: D1Database, nowMs: number): Promise<
 }
 
 /** Hash van een geldige, ongebruikte grant in dit verzoek, of null. */
-export async function getEnrollGrant(db: D1Database, request: Request, nowMs: number): Promise<string | null> {
+export async function getEnrollGrant(
+  db: D1Database,
+  request: Request,
+  nowMs: number,
+): Promise<string | null> {
   const token = readCookie(request, ENROLL_COOKIE);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await db
-    .prepare('SELECT 1 AS ok FROM enroll_grants WHERE token_hash = ?1 AND used_at IS NULL AND expires_at > ?2')
+    .prepare(
+      'SELECT 1 AS ok FROM enroll_grants WHERE token_hash = ?1 AND used_at IS NULL AND expires_at > ?2',
+    )
     .bind(tokenHash, iso(nowMs))
     .first();
   return row ? tokenHash : null;

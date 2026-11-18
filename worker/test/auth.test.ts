@@ -91,7 +91,7 @@ async function cliReopen(ttlMs = 15 * 60 * 1000): Promise<string> {
       new Date().toISOString(),
       new Date(Date.now() + ttlMs).toISOString(),
     ),
-    env.DB.prepare('UPDATE auth_state SET registration_open = 1 WHERE id = 1'),
+    env.DB.prepare('UPDATE auth_state SET registration_open = 1, enroll_failures = 0 WHERE id = 1'),
   ]);
   return code;
 }
@@ -630,11 +630,13 @@ describe('rate-limit', () => {
   it('code inwisselen: na 5 pogingen per IP 429, ook met de juiste code', async () => {
     const code = await cliReopen();
     const attacker = new Device('198.51.100.2');
-    for (let i = 0; i < 5; i++) {
+    // 4 foute codes + 1 leeg verzoek = 5 pogingen, maar pas 4 missers (onder de lockout).
+    for (let i = 0; i < 4; i++) {
       expect(
         (await attacker.post('/api/auth/enroll/redeem', { code: generateEnrollCode() })).status,
       ).toBe(403);
     }
+    expect((await attacker.post('/api/auth/enroll/redeem', {})).status).toBe(400);
     const blocked = await attacker.post('/api/auth/enroll/redeem', { code });
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers.get('Retry-After'))).toBeLessThanOrEqual(900);
@@ -656,5 +658,56 @@ describe('rate-limit', () => {
       code: generateEnrollCode(),
     });
     expect(res.status).toBe(429);
+  });
+
+  it('de tellers staan in D1, niet in het geheugen van de Worker', async () => {
+    await new Device('198.51.100.77').post('/api/auth/login/options', {});
+    const row = await env.DB.prepare(
+      `SELECT count FROM rate_limits WHERE key = 'login:198.51.100.77'`,
+    ).first<{ count: number }>();
+    expect(row?.count).toBe(1);
+  });
+});
+
+describe('code: ongeldig na 5 foute pogingen in totaal', () => {
+  const wrongFrom = (ip: string) =>
+    new Device(ip).post('/api/auth/enroll/redeem', { code: generateEnrollCode() });
+
+  it('5 missers over 5 verschillende IP-adressen → ook de juiste code werkt niet meer', async () => {
+    const code = await cliReopen();
+    for (let i = 0; i < 5; i++) expect((await wrongFrom(`192.0.2.${i + 1}`)).status).toBe(403);
+    const res = await new Device('203.0.113.60').post('/api/auth/enroll/redeem', { code });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'code_invalid' });
+  });
+
+  it('4 missers: de juiste code werkt nog', async () => {
+    const code = await cliReopen();
+    for (let i = 0; i < 4; i++) expect((await wrongFrom(`192.0.2.${i + 1}`)).status).toBe(403);
+    expect(
+      (await new Device('203.0.113.61').post('/api/auth/enroll/redeem', { code })).status,
+    ).toBe(200);
+  });
+
+  it('een nieuwe code na de lockout begint met een schone teller', async () => {
+    await cliReopen();
+    for (let i = 0; i < 5; i++) await wrongFrom(`192.0.2.${i + 1}`);
+    for (let i = 0; i < 3; i++) await wrongFrom(`192.0.2.${i + 20}`); // missers vóór de nieuwe code
+    const fresh = await cliReopen();
+    for (let i = 0; i < 4; i++) await wrongFrom(`192.0.2.${i + 40}`);
+    expect(
+      (await new Device('203.0.113.62').post('/api/auth/enroll/redeem', { code: fresh })).status,
+    ).toBe(200);
+  });
+
+  it('ook een code van een ingelogd toestel (tweede toestel) valt onder de lockout', async () => {
+    const { device } = await setupFirstDevice();
+    const { code } = (await (await device.post('/api/auth/enroll/code', {})).json()) as {
+      code: string;
+    };
+    for (let i = 0; i < 5; i++) await wrongFrom(`192.0.2.${i + 1}`);
+    expect(
+      (await new Device('203.0.113.63').post('/api/auth/enroll/redeem', { code })).status,
+    ).toBe(403);
   });
 });
