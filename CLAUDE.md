@@ -186,3 +186,12 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
 - RP-ID en origin (2026-11-18) komen uit config (wrangler vars APP_ORIGIN en RP_ID, zie
   worker/src/config.ts), nooit uit het verzoek. Ontbrekende of inconsistente config =
   weigeren (fail closed).
+- Isolatie lokaal (2026-11-18): de krachttracker draait op zijn EIGEN poort en cookienamen
+  en raakt geen andere localhost-projecten (bv. het schoolproject op 5173).
+  * Vite-devserver: http://localhost:5180 met strictPort (nooit 5173, nooit een andere
+    poort). Worker-debugger 9239, losse `wrangler dev` 8797. APP_ORIGIN volgt mee;
+    web/test/ports.test.ts bewaakt dat alle plekken overeenkomen.
+  * Cookies: __Host-kt_session en __Host-kt_enroll. Cookies op localhost gelden voor
+    alle poorten, dus nooit generieke namen.
+  * Service worker (fase 4): alleen eigen scope; een nieuwe versie vervangt de oude altijd.
+  * Een passkey is gebonden aan RP-ID localhost (niet aan de poort) en blijft geldig.
