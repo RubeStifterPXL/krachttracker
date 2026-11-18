@@ -122,8 +122,50 @@ Elke fase eindigt met een testbaar resultaat (✅).
 - **Noodpad:** script `npm run reopen-registration` genereert een eenmalige herstelcode,
   slaat alleen de **SHA-256-hash** op in D1 (nooit de code zelf, nooit gelogd) en toont de
   code één keer in jouw terminal. Code vervalt na gebruik of na 15 min.
-- Sessiecookie 1 jaar.
+- Sessiecookie 1 jaar: `__Host-session`, HttpOnly, Secure, SameSite=Strict, rollend verlengd.
+- Alle muterende `/api`-endpoints controleren de Origin-header (CSRF).
+- Rate-limit op login (20 / 5 min per IP) en op het inwisselen van een code
+  (5 / 15 min per IP, 30 / 15 min over alle IP's).
 - ✅ Lokaal: 2 passkeys registreren, registratie dicht, herstelscript heropent één keer.
+
+### ⏸️ OVERDRACHT — fase 3 is HALF AF, gepauzeerd op 2026-11-14 (NIET gecommit)
+Laatste commit: `789fde3` (aanvulling fase 2). Alles hieronder staat als ongecommitte
+wijziging in de werkmap. **Begin een volgende sessie met `npm run check`.**
+
+**Ontwerpkeuze (wijkt bewust af van "registratie staat open"):** een passkey registreren
+vereist ALTIJD een ingelogde sessie óf een eenmalige code, ook bij de allereerste setup.
+Anders kan elke bezoeker in het open venster een eigen passkey registreren. Codes komen van
+`npm run reopen-registration` (eerste setup + noodpad) of van een ingelogd toestel
+(`POST /api/auth/enroll/code`, voor gsm → laptop). `registration_open = 0` blokkeert alles;
+sluiten vraagt ≥ 2 passkeys (of `force`). Nog aan Rube voor te leggen en in CLAUDE.md te zetten.
+
+**Klaar en getest (94 Worker-tests groen, incl. mutatiechecks op elke beveiligingsregel):**
+- `worker/migrations/0003_auth.sql` — passkeys, sessies, challenges, codes, grants, rate_limits.
+- `worker/src/auth/` — `crypto.ts`, `session.ts`, `ratelimit.ts`, `routes.ts`
+  (status, enroll/redeem, enroll/code, register/*, login/*, logout, passkeys, registration/close).
+- `worker/src/api.ts` — Origin-check, sessie-middleware, 401 buiten de publieke paden.
+- `worker/test/auth.test.ts` + `authenticator.ts` (software-passkey) ; `helpers.ts` stuurt
+  nu standaard de testsessie + Origin mee.
+- `worker/scripts/` — `reopen-registration.mjs` (ook `-- --remote`), `dev-session.mjs`
+  (alleen lokaal; token in `.dev-session`, door git genegeerd), `d1.mjs`, `enroll-code.mjs`.
+  `reopen-registration` is echt gedraaid tegen `npm run dev`: code inwisselen werkt één keer.
+
+**Nog te doen:**
+1. `npm run check` draaien: typecheck van `worker/test` en lint zijn sinds de auth-tests
+   NIET meer gedraaid; ook prettier nog niet.
+2. `npm run dev:session` nog niet uitgevoerd/getest.
+3. Postman: `postman/generate-collection.mjs` aanpassen — op elk verzoek
+   `Cookie: __Host-session={{sessionToken}}` en `Origin: {{baseUrl}}`; token uit
+   `.dev-session` meegeven (wrapper-script of `--env-var`); requests toevoegen voor
+   401 zonder cookie en 403 met vreemde Origin. Daarna `npm run test:api` tegen `npm run dev`.
+4. Minimale login-UI in `web/` met `@simplewebauthn/browser` (al geïnstalleerd): inloggen,
+   code invoeren + registreren, passkeys tonen, code voor ander toestel, registratie sluiten,
+   uitloggen.
+5. README + CLAUDE.md bijwerken (auth-keuzes hierboven), fase 3 als afgerond markeren, committen.
+6. Door Rube zelf: echte test met passkey op gsm + laptop.
+
+Let op bij shell-commando's: geen backticks of `\u0000` in `node -e`/heredocs (de shell
+verminkt ze) — gebruik de Write/Edit-tools voor code.
 
 ## Fase 3b — MCP-spike (vóór fase 4)
 - `@cloudflare/workers-oauth-provider` in dezelfde Worker; authorize-pagina vereist de
