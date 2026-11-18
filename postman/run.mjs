@@ -30,4 +30,5 @@ try {
 } finally {
   run('node', ['worker/scripts/dev-session.mjs', '--remove']);
 }
-process.exit(status);
+// Geen status (bv. token onleesbaar) = mislukt, nooit stil 0.
+process.exit(status ?? 1);
