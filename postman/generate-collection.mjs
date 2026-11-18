@@ -6,7 +6,17 @@ import { fileURLToPath } from 'node:url';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
-function req(name, method, path, { body, tests = [], pre = [] } = {}) {
+/**
+ * Elk verzoek gedraagt zich als de app: sessiecookie (token uit .dev-session, via
+ * `--env-var`, zie postman/run.mjs) en een Origin-header voor de CSRF-controle.
+ * `auth: false` = zonder cookie; `origin: null` = zonder Origin, of een andere waarde.
+ */
+function req(
+  name,
+  method,
+  path,
+  { body, tests = [], pre = [], auth = true, origin = '{{baseUrl}}' } = {},
+) {
   const [pathname, search] = path.split('?');
   const events = [];
   if (pre.length)
@@ -25,6 +35,8 @@ function req(name, method, path, { body, tests = [], pre = [] } = {}) {
     });
   }
   const request = { method, header: [], url };
+  if (auth) request.header.push({ key: 'Cookie', value: '__Host-session={{sessionToken}}' });
+  if (origin !== null) request.header.push({ key: 'Origin', value: origin });
   if (body !== undefined) {
     request.header.push({ key: 'Content-Type', value: 'application/json' });
     request.body = {
@@ -148,11 +160,35 @@ const items = [
       "pm.test('nooit gecachet', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
     ],
   }),
+  req('Zonder sessie: data-endpoint geeft 401', 'GET', '/api/exercises', {
+    auth: false,
+    tests: [status(401)],
+  }),
+  req('Vreemde Origin: muterend verzoek geeft 403', 'POST', '/api/sync', {
+    body: sync({}),
+    origin: 'https://kwaadaardig.example',
+    tests: [
+      status(403),
+      "pm.test('foutcode bad_origin', () => pm.expect(pm.response.json().error).to.eql('bad_origin'));",
+    ],
+  }),
+  req('Zonder Origin: muterend verzoek geeft 403', 'POST', '/api/sync', {
+    body: sync({}),
+    origin: null,
+    tests: [status(403)],
+  }),
+  req('Auth-status: ingelogd met de dev-sessie', 'GET', '/api/auth/status', {
+    tests: [
+      status(200),
+      "pm.test('authenticated', () => pm.expect(pm.response.json().authenticated).to.eql(true));",
+    ],
+  }),
   req('Eerste pull', 'POST', '/api/sync', {
     body: sync({}),
     tests: [
       status(200),
       'const r = pm.response.json();',
+      "pm.test('serverTime is canoniek en actueel', () => { pm.expect(r.serverTime).to.match(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/); pm.expect(Math.abs(Date.parse(r.serverTime) - Date.now())).to.be.below(60000); });",
       "pm.test('seed-oefeningen aanwezig', () => pm.expect(r.changes.exercises.filter((e) => e.deletedAt === null).length).to.be.at.least(32));",
       "pm.test('cursor >= 1', () => pm.expect(r.cursor).to.be.at.least(1));",
       "pm.collectionVariables.set('cursorStart', r.cursor);",
@@ -321,7 +357,8 @@ const collection = {
   info: {
     name: 'Krachttracker API',
     description:
-      'Scenariotests voor de sync-API en lees-endpoints. Draai tegen `npm run dev` met `npm run test:api`. ' +
+      'Scenariotests voor auth (401/403), de sync-API en lees-endpoints. Draai tegen `npm run dev` met `npm run test:api` ' +
+      '(maakt een lokale dev-sessie, geeft het token mee als sessionToken en ruimt daarna op). ' +
       'Elke run gebruikt eigen ids en tijdstempels, dus herhalen kan zonder de dev-database te resetten.',
     schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
   },
