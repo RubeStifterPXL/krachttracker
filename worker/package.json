@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@fit/core": "*",
+    "@simplewebauthn/server": "14.1.0",
     "hono": "4.13.18"
   },
   "devDependencies": {

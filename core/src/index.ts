@@ -13,3 +13,4 @@ export * from './bodyweight';
 export * from './format';
 export * from './sync';
 export * from './rows';
+export * from './sync-client';

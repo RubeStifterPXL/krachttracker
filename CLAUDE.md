@@ -161,3 +161,37 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   dat veilig: nieuwere serverrijen blijven staan) en neemt de volledige pull over.
 - Seed-oefeningen hebben vaste UUID's; opnieuw seeden maakt geen duplicaten, overschrijft
   geen eigen aanpassingen en brengt een verwijderde oefening niet terug.
+- Client-sync (2026-11-18): de afhandeling van een sync-antwoord is een pure functie
+  `planAfterSync` in /core (core/src/sync-client.ts). /api/sync geeft `serverTime` mee;
+  "clock"-rijen gaan gecorrigeerd opnieuw in de wachtrij (zie Klokverschil). "validation"-rijen gaan naar de foutenlijst en blijven daar tot
+  de gebruiker ze zelf wegklikt. Bij fullResync gaan alle lokale rijen opnieuw in de
+  wachtrij, behalve die in de foutenlijst.
+- Klokverschil (2026-11-18): de client bewaart clockOffset = serverTime − lokale tijd,
+  bijgewerkt na elke sync, en stempelt elke nieuwe updatedAt/deletedAt met
+  `syncedNow(lokale tijd, clockOffset)`. Zo wordt een toestel dat voorloopt na de
+  eerste sync niet meer geweigerd. De correctie per "clock"-rij blijft als vangnet: die
+  rij krijgt min(oorspronkelijke tijd + offset, serverTime), dus nooit een latere tijd dan
+  nodig. LWW-afweging: met altijd serverTime zou een oude offline bewerking een nieuwere
+  bewerking op een ander toestel kunnen overschrijven. Met de echte tijd beslist LWW op
+  het werkelijke moment. Het plafond serverTime voorkomt dat een rij in de toekomst
+  terechtkomt en later elke bewerking blokkeert.
+- Codes (2026-11-18): 25 tekens (5×5, alfabet van 32 tekens, 125 bits). Na 5 foute
+  pogingen in totaal (alle IP's samen) vervallen alle openstaande codes, dus ook de
+  herstelcode; elke nieuwe code zet de teller terug op 0 (kolom auth_state.enroll_failures).
+  Rate-limit-tellers staan in D1 (tabel rate_limits), niet in het geheugen van de Worker.
+- Registratie (2026-11-18, akkoord Rube): een passkey registreren vereist ALTIJD een
+  ingelogde sessie of een eenmalige code, ook bij de allereerste setup. Er is geen open
+  venster waarin een anonieme bezoeker een passkey kan registreren. Codes komen van
+  reopen-registration (eerste setup + noodpad) of van een ingelogd toestel.
+- RP-ID en origin (2026-11-18) komen uit config (wrangler vars APP_ORIGIN en RP_ID, zie
+  worker/src/config.ts), nooit uit het verzoek. Ontbrekende of inconsistente config =
+  weigeren (fail closed).
+- Isolatie lokaal (2026-11-18): de krachttracker draait op zijn EIGEN poort en cookienamen
+  en raakt geen andere localhost-projecten (bv. het schoolproject op 5173).
+  * Vite-devserver: http://localhost:5180 met strictPort (nooit 5173, nooit een andere
+    poort). Worker-debugger 9239, losse `wrangler dev` 8797. APP_ORIGIN volgt mee;
+    web/test/ports.test.ts bewaakt dat alle plekken overeenkomen.
+  * Cookies: __Host-kt_session en __Host-kt_enroll. Cookies op localhost gelden voor
+    alle poorten, dus nooit generieke namen.
+  * Service worker (fase 4): alleen eigen scope; een nieuwe versie vervangt de oude altijd.
+  * Een passkey is gebonden aan RP-ID localhost (niet aan de poort) en blijft geldig.

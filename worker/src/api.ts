@@ -18,24 +18,17 @@ import {
   type LoggedSet,
   type MuscleMap,
 } from '@fit/core';
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import { z } from 'zod';
+import { badRequest, notFound, type App } from './app';
+import { auth } from './auth/routes';
+import { appConfig } from './config';
+import { getSession } from './auth/session';
 import { getLive, listLive, loadLoggedSets } from './db/queries';
-import type { Env } from './env';
 import { parseSyncRequest, runSync, SyncInputError } from './sync';
-
-type App = { Bindings: Env };
 
 function today(): string {
   return toLocalDate(new Date().toISOString());
-}
-
-function badRequest(c: Context<App>, message: string, issues?: unknown) {
-  return c.json({ error: 'bad_request', message, ...(issues ? { issues } : {}) }, 400);
-}
-
-function notFound(c: Context<App>, what: string) {
-  return c.json({ error: 'not_found', message: `${what} niet gevonden.` }, 404);
 }
 
 function targetsFor(exercise: ExerciseRow, history: readonly LoggedSet[]) {
@@ -61,7 +54,58 @@ api.onError((err, c) => {
 
 api.notFound((c) => c.json({ error: 'not_found', message: 'Onbekend API-pad.' }, 404));
 
+// ── Beveiliging: geldt voor ALLE /api-routes ──────────────────────────────────
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * CSRF: elk muterend verzoek moet een Origin-header hebben die exact overeenkomt met de
+ * origin van de app zelf. Browsers sturen Origin altijd mee bij POST/PUT/PATCH/DELETE en
+ * een andere site kan die header niet vervalsen. Samen met SameSite=Strict op de cookie.
+ */
+api.use('*', async (c, next) => {
+  if (!SAFE_METHODS.has(c.req.method)) {
+    const origin = c.req.header('Origin');
+    if (!origin || origin !== appConfig(c.env).origin) {
+      return c.json({ error: 'bad_origin', message: 'Verzoek komt niet van de app zelf.' }, 403);
+    }
+  }
+  return next();
+});
+
+/** Laadt de sessie (indien aanwezig) en stuurt een verlengde cookie mee terug. */
+api.use('*', async (c, next) => {
+  const session = await getSession(c.env.DB, c.req.raw, Date.now());
+  c.set('session', session);
+  await next();
+  if (session?.refreshedCookie && !c.res.headers.has('Set-Cookie')) {
+    c.res.headers.append('Set-Cookie', session.refreshedCookie);
+  }
+});
+
+/** Routes die zonder sessie bereikbaar zijn. Al de rest vereist een ingelogde sessie. */
+const PUBLIC_PATHS = new Set([
+  '/api/health',
+  '/api/auth/status',
+  '/api/auth/login/options',
+  '/api/auth/login/verify',
+  '/api/auth/logout',
+  '/api/auth/enroll/redeem',
+  // Registreren controleert zelf: registratie open + (sessie of ingewisselde code).
+  '/api/auth/register/options',
+  '/api/auth/register/verify',
+]);
+
+api.use('*', async (c, next) => {
+  if (!c.get('session') && !PUBLIC_PATHS.has(c.req.path)) {
+    return c.json({ error: 'unauthorized', message: 'Niet ingelogd.' }, 401);
+  }
+  return next();
+});
+
 api.get('/health', (c) => c.json({ ok: true, core: CORE_VERSION }));
+
+api.route('/auth', auth);
 
 // ── Sync: het enige schrijfpad ────────────────────────────────────────────────
 

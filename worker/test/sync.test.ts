@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
+import { isCanonicalTimestamp, planAfterSync, syncedNow, type OutboxEntry } from '@fit/core';
 import {
   BENCH,
   benchTargets,
@@ -276,6 +277,70 @@ describe('sync: validatie', () => {
     expect(corrected.results.sets?.applied).toEqual(['klok']);
   });
 
+  it('client-lus: clock-rij gecorrigeerd met serverTime en opnieuw gepusht, validation-rij in de foutenlijst', async () => {
+    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const sent: OutboxEntry[] = [
+      { entity: 'sessions', row: S },
+      { entity: 'sets', row: setRow({ id: 'klok-lus', sessionId: S.id, updatedAt: future }) },
+      {
+        entity: 'sets',
+        row: setRow({ id: 'fout-lus', sessionId: S.id, setNumber: 2, weightKg: -5 }),
+      },
+    ];
+    const toChanges = (entries: readonly OutboxEntry[]) => {
+      const out: Record<string, unknown[]> = {};
+      for (const e of entries) (out[e.entity] ??= []).push(e.row);
+      return out;
+    };
+
+    const first = await sync(toChanges(sent));
+    expect(isCanonicalTimestamp(first.serverTime)).toBe(true);
+    expect(Math.abs(Date.parse(first.serverTime) - Date.now())).toBeLessThan(60_000);
+
+    const plan = planAfterSync({
+      queue: sent,
+      sent,
+      outcome: first,
+      localRows: [],
+      clientNow: future,
+    });
+    expect(plan.failures.map((f) => f.entry.row.id)).toEqual(['fout-lus']);
+    expect(plan.queue.map((e) => e.row.id)).toEqual(['klok-lus']);
+
+    const second = await sync(toChanges(plan.queue));
+    expect(second.rejected).toEqual([]);
+    expect(await storedSet('klok-lus')).toBeDefined();
+    expect(await storedSet('fout-lus')).toBeUndefined();
+  });
+
+  it('toestel loopt 1 uur voor: na de eerste sync worden nieuwe writes niet meer geweigerd', async () => {
+    const localNow = () => Date.now() + 60 * 60 * 1000; // klok van het toestel
+    let offset = 0; // nog nooit gesynct
+
+    const before = await sync({
+      sets: [
+        setRow({ id: 'voor-sync', sessionId: S.id, updatedAt: syncedNow(localNow(), offset) }),
+      ],
+    });
+    expect(before.rejected.map((x) => x.reason)).toEqual(['clock']);
+
+    offset = planAfterSync({
+      queue: [],
+      sent: [],
+      outcome: before,
+      localRows: [],
+      clientNow: new Date(localNow()).toISOString(),
+    }).clockOffsetMs;
+    expect(Math.round(offset / 60_000)).toBe(-60);
+
+    const after = await sync({
+      sessions: [S],
+      sets: [setRow({ id: 'na-sync', sessionId: S.id, updatedAt: syncedNow(localNow(), offset) })],
+    });
+    expect(after.rejected).toEqual([]);
+    expect(await storedSet('na-sync')).toBeDefined();
+  });
+
   it('een ongeldige rij met een foute klok krijgt reden "validation" (hersyncen helpt niet)', async () => {
     const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     const r = await sync({
@@ -438,6 +503,18 @@ describe('restore naar een oudere database', () => {
 });
 
 describe('seed', () => {
+  it('alle seed-oefeningen hebben een vaste, letterlijk in de migratie opgenomen UUID', async () => {
+    const seed = env.TEST_MIGRATIONS.find((m) => m.name.includes('seed_exercises'));
+    const sql = (seed?.queries ?? []).join('\n');
+    const UUID = /'([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})'/g;
+    const literal = [...sql.matchAll(UUID)].map((m) => m[1]);
+
+    const pulled = (await sync({}, 0)).changes.exercises.map((e) => e.id);
+    expect(pulled).toHaveLength(SEEDED_EXERCISES);
+    expect(new Set(literal).size).toBe(SEEDED_EXERCISES);
+    expect([...pulled].sort()).toEqual([...literal].sort());
+  });
+
   it('opnieuw seeden: geen duplicaten, eigen aanpassingen blijven, cursor gaat niet terug', async () => {
     const all = await sync({}, 0);
     const bench = all.changes.exercises.find((e) => e.id === BENCH);

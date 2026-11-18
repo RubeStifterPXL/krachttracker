@@ -115,26 +115,123 @@ Elke fase eindigt met een testbaar resultaat (✅).
   (`npm run test:api`, 20 requests / 64 assertions) tegen `npm run dev`.
 - Nog open, bewust: geen paginering in de pull (voldoende voor jaren data van 1 gebruiker).
 
-## Fase 3 — Auth (passkey)
+## Fase 3 — Auth (passkey) — AFGEROND 2026-11-18
 - WebAuthn via `@simplewebauthn/server` + `/browser`.
 - Meerdere passkeys per account. Registratie blijft open tot er **minstens 2** passkeys
   zijn (gsm + laptop) en wordt dan expliciet gesloten.
 - **Noodpad:** script `npm run reopen-registration` genereert een eenmalige herstelcode,
   slaat alleen de **SHA-256-hash** op in D1 (nooit de code zelf, nooit gelogd) en toont de
   code één keer in jouw terminal. Code vervalt na gebruik of na 15 min.
-- Sessiecookie 1 jaar.
-- ✅ Lokaal: 2 passkeys registreren, registratie dicht, herstelscript heropent één keer.
+- Sessiecookie 1 jaar: `__Host-kt_session`, HttpOnly, Secure, SameSite=Strict, rollend verlengd.
+- Alle muterende `/api`-endpoints controleren de Origin-header (CSRF).
+- Rate-limit op login (20 / 5 min per IP) en op het inwisselen van een code
+  (5 / 15 min per IP, 30 / 15 min over alle IP's).
+- ✅ Lokaal getest door Rube (2026-11-18, Chrome op localhost:5180): inloggen met passkey,
+  F5 blijft ingelogd, uitloggen, opnieuw inloggen; schoolproject op 5173 ongestoord.
+  Registratie sluiten met ≥ 2 passkeys en het noodpad zijn automatisch getest; met echte
+  passkeys op gsm + laptop gebeurt dat in productie (fase 3b).
+
+### ✅ OVERDRACHT — stand na fase 3 (2026-11-18)
+Gemerged naar `main` en gepusht naar de private repo
+https://github.com/RubeStifterPXL/krachttracker (branches `main` en `fase-3-auth`).
+Commits staan op het noreply-adres `192422798+RubeStifterPXL@users.noreply.github.com`
+(`git config user.email` lokaal voor deze repo). `npm run check`: 249 tests groen;
+`npm run test:api` (Postman) 2× na elkaar groen: 24 requests, 71 assertions.
+
+**Wat er in fase 3 bijkwam (details in CLAUDE.md):**
+- Passkey-auth: `worker/src/auth/` (sessies, codes, grants, rate-limit in D1),
+  migraties `0003_auth.sql` en `0004_enroll_failures.sql`.
+- Registreren kan alleen met een sessie of een eenmalige code (ook bij de eerste setup).
+- Codes: 125 bits; na 5 foute pogingen in totaal vervallen alle openstaande codes.
+- CSRF: Origin-controle op alle muterende `/api`-routes; RP-ID en origin uit config
+  (`APP_ORIGIN`, `RP_ID`, `worker/src/config.ts`, fail closed).
+- Client-sync in `/core`: `planAfterSync` (clock-correctie, zichtbare foutenlijst,
+  fullResync) en `syncedNow` (klokverschil); `/api/sync` geeft `serverTime`.
+- Login-UI in `web/src/auth/` (pure logica in `state.ts`, getest in vitest-project `web`).
+- Isolatie lokaal: poort 5180 (strictPort), cookies `__Host-kt_session`/`__Host-kt_enroll`.
+- Postman: `npm run test:api` = `postman/run.mjs` (tijdelijke dev-sessie, token via
+  `--env-var`, achteraf opgeruimd). Pas `postman/generate-collection.mjs` aan, niet de JSON.
+
+**Open punten die naar later schuiven:**
+- Client-sync is nog niet gekoppeld aan IndexedDB (fase 4).
+- Service worker bestaat nog niet; regels staan bij fase 4.
+
+### ▶️ VOORBEREIDING fase 3b (nog NIETS aangemaakt in Cloudflare)
+Regel: Claude maakt niets aan in het Cloudflare-account (D1, R2, Worker, secrets, routes)
+zonder expliciete bevestiging per stap. Lokaal bouwen en testen mag wel.
+
+**Wat Rube zelf doet:**
+1. `npx wrangler login` (vanuit `worker/`), daarna `npx wrangler whoami` en de
+   account-naam + `*.workers.dev`-subdomein aan Claude doorgeven. Dat bepaalt de
+   productie-URL, bv. `https://fitnesstracker.<subdomein>.workers.dev`.
+2. Per stap bevestigen wat Claude in het account aanmaakt (zie hieronder).
+3. Na de deploy: `npm run reopen-registration -- --remote` in de eigen terminal (de code
+   verschijnt alleen daar), daarna op de productie-URL:
+   a. gsm: code gebruiken → passkey aanmaken;
+   b. op de gsm: Account → "Ander toestel toevoegen" → code;
+   c. laptop: die code gebruiken → passkey aanmaken;
+   d. Account → "Registratie sluiten" (pas met 2 passkeys).
+   De lokale passkey (RP-ID `localhost`) werkt NIET in productie.
+4. In claude.ai: Customize > Connectors → connector met de productie-URL + `/mcp`
+   toevoegen en de OAuth-flow doorlopen (inloggen met de passkey op de authorize-pagina).
+
+**Wat Claude doet, elke stap pas na bevestiging (in deze volgorde):**
+1. Lokaal (geen account nodig): `@cloudflare/workers-oauth-provider` + `/mcp` met de
+   dummy-tool `ping`, authorize-pagina achter de passkey-sessie, tests (o.a. `/mcp`
+   zonder token → 401, met token zonder Origin-header → 200). Commit op `fase-3b-mcp`.
+2. Account: `wrangler d1 create fitnesstracker` → echte `database_id` in
+   `wrangler.jsonc`; migraties remote toepassen.
+3. Account: R2-bucket `fitnesstracker-backups` aanmaken (nodig voor de binding; de cron
+   zelf volgt in fase 7).
+4. Account: KV-namespace voor de OAuth-provider (als die dat vereist) aanmaken.
+5. `env.production.vars`: `APP_ORIGIN` = productie-URL, `RP_ID` = de hostnaam.
+6. `npm run build` + `wrangler deploy` (productie). Daarna `/api/health` en
+   `/api/auth/status` controleren.
+7. Nooit: `.dev-session`/`dev:session` tegen productie (het script weigert `--remote`).
+
+Let op bij shell-commando's: geen backticks of `\u0000` in `node -e`/heredocs (de shell
+verminkt ze) — gebruik de Write/Edit-tools voor code.
 
 ## Fase 3b — MCP-spike (vóór fase 4)
 - `@cloudflare/workers-oauth-provider` in dezelfde Worker; authorize-pagina vereist de
   passkey-sessie uit fase 3 (geen wegwerp-login nodig).
 - 1 dummy-tool (bv. `ping` → servertijd + aantal oefeningen).
+- Origin-middleware: de CSRF-controle (`api.use('*')` in worker/src/api.ts) geldt alleen
+  voor `/api/*`. De OAuth-routes (`/token`, `/register`) en `/mcp` vallen erbuiten: dat is
+  verkeer tussen servers (claude.ai → Worker) zonder Origin-header. Ze worden beschermd
+  door OAuth: bearer-tokens, PKCE en een vaste redirect-URI. De authorize-pagina
+  (`/authorize`) draait in de browser en vraagt de passkey-sessie (cookie SameSite=Strict);
+  het toestemmingsformulier (POST) krijgt wel een Origin-controle. Een test bewijst dat
+  `/mcp` zonder token 401 geeft en met een geldig token werkt zonder Origin-header.
 - Eerste deploy naar Cloudflare (`wrangler login` doe jij zelf).
+- Passkeys zijn gebonden aan de RP-ID: de lokale passkey (RP-ID `localhost`) werkt niet
+  in productie. Eerste setup in productie = `npm run reopen-registration -- --remote` op
+  de remote D1, daarna 2 passkeys registreren (gsm + laptop) vóór de registratie sluit.
+- RP-ID en origin komen uit config, niet hardcoded: `APP_ORIGIN` en `RP_ID` in
+  `worker/wrangler.jsonc` (lokaal) en `env.production.vars` (productie).
+  `worker/src/config.ts` weigert bij ontbrekende of inconsistente waarden.
+- Bewuste afweging: de globale lockout op codes (5 foute pogingen in totaal, ongeacht IP)
+  kan als DoS op het noodpad gebruikt worden: wie de URL kent, kan de herstelcode steeds
+  laten vervallen. Aanvaard voor een app met één gebruiker. Als dat ooit gebeurt: een
+  nieuwe code maken met reopen-registration, en desnoods tijdelijk een WAF-regel op
+  `/api/auth/enroll/redeem`.
 - ✅ Connector toegevoegd in claude.ai (Customize > Connectors), OAuth-flow werkt,
   Claude kan `ping` aanroepen.
 
 ## Fase 4 — PWA: kracht loggen, offline-first
 - Service worker (app-shell precache), Dexie + sync-queue (retry met backoff).
+- Service-worker-regels (2026-11-18):
+  * Een nieuwe versie vervangt de oude altijd: `skipWaiting()` + `clients.claim()`, plus
+    een melding "Nieuwe versie, herlaad" als er nog een open formulier is (een set die
+    halverwege ingevuld is gaat niet verloren). Oude caches met een andere versienaam
+    worden in `activate` gewist.
+  * Scope = alleen de eigen origin en paden: registreren met `scope: '/'` op de eigen
+    poort (5180). `/api/*` wordt NOOIT uit de cache bediend (network-only), zodat sync,
+    auth en de sessiecookie altijd de echte server raken.
+  * Een service worker geldt per origin (inclusief poort). Een SW van een ander
+    localhost-project (bv. op 5173) kan de krachttracker op 5180 dus niet overnemen, en
+    omgekeerd. Test: na een nieuwe build toont het toestel binnen één herlaadbeurt de
+    nieuwe versie.
 - Logscherm: per set "S1 32 kg · 6–10", invoer gewicht/reps/RIR(opt.)/notitie,
   grote +/– (stap = increment_kg / 1 rep). Geen vorige reps.
 - Beheer oefeningen (toggle "zelfde range voor alle sets") en sjablonen.

@@ -38,7 +38,7 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    files: ['*.config.{js,ts}', 'scripts/**/*.{js,ts,mjs}', 'postman/**/*.mjs'],
+    files: ['*.config.{js,ts}', '**/scripts/**/*.{js,ts,mjs}', 'postman/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
 );

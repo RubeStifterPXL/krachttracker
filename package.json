@@ -20,7 +20,9 @@
     "format": "prettier --write .",
     "check": "npm run typecheck && npm run lint && npm test",
     "db:migrate:local": "npm run db:migrate:local -w worker",
-    "test:api": "postman collection run postman/collections/krachttracker-api.postman_collection.json -e postman/environments/local.postman_environment.json"
+    "test:api": "node postman/run.mjs",
+    "reopen-registration": "node worker/scripts/reopen-registration.mjs",
+    "dev:session": "node worker/scripts/dev-session.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
