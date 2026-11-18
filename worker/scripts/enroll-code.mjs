@@ -14,11 +14,7 @@ export function generateEnrollCode() {
 }
 
 export function normalizeEnrollCode(input) {
-  return input
-    .toUpperCase()
-    .replace(/[\s-]/g, '')
-    .replace(/O/g, '0')
-    .replace(/[IL]/g, '1');
+  return input.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
 }
 
 export async function sha256Hex(text) {

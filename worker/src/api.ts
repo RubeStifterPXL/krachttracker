@@ -22,6 +22,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { badRequest, notFound, type App } from './app';
 import { auth } from './auth/routes';
+import { appConfig } from './config';
 import { getSession } from './auth/session';
 import { getLive, listLive, loadLoggedSets } from './db/queries';
 import { parseSyncRequest, runSync, SyncInputError } from './sync';
@@ -65,7 +66,7 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 api.use('*', async (c, next) => {
   if (!SAFE_METHODS.has(c.req.method)) {
     const origin = c.req.header('Origin');
-    if (!origin || origin !== new URL(c.req.url).origin) {
+    if (!origin || origin !== appConfig(c.env).origin) {
       return c.json({ error: 'bad_origin', message: 'Verzoek komt niet van de app zelf.' }, 403);
     }
   }

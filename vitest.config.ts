@@ -26,6 +26,9 @@ export default defineConfig({
             wrangler: { configPath: path.join(here, 'worker/wrangler.jsonc') },
             miniflare: {
               bindings: {
+                // Tests praten met http://localhost (zonder poort).
+                APP_ORIGIN: 'http://localhost',
+                RP_ID: 'localhost',
                 TEST_MIGRATIONS: await readD1Migrations(path.join(here, 'worker/migrations')),
               },
             },

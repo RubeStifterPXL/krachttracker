@@ -181,6 +181,17 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   het toestemmingsformulier (POST) krijgt wel een Origin-controle. Een test bewijst dat
   `/mcp` zonder token 401 geeft en met een geldig token werkt zonder Origin-header.
 - Eerste deploy naar Cloudflare (`wrangler login` doe jij zelf).
+- Passkeys zijn gebonden aan de RP-ID: de lokale passkey (RP-ID `localhost`) werkt niet
+  in productie. Eerste setup in productie = `npm run reopen-registration -- --remote` op
+  de remote D1, daarna 2 passkeys registreren (gsm + laptop) vóór de registratie sluit.
+- RP-ID en origin komen uit config, niet hardcoded: `APP_ORIGIN` en `RP_ID` in
+  `worker/wrangler.jsonc` (lokaal) en `env.production.vars` (productie).
+  `worker/src/config.ts` weigert bij ontbrekende of inconsistente waarden.
+- Bewuste afweging: de globale lockout op codes (5 foute pogingen in totaal, ongeacht IP)
+  kan als DoS op het noodpad gebruikt worden: wie de URL kent, kan de herstelcode steeds
+  laten vervallen. Aanvaard voor een app met één gebruiker. Als dat ooit gebeurt: een
+  nieuwe code maken met reopen-registration, en desnoods tijdelijk een WAF-regel op
+  `/api/auth/enroll/redeem`.
 - ✅ Connector toegevoegd in claude.ai (Customize > Connectors), OAuth-flow werkt,
   Claude kan `ping` aanroepen.
 

@@ -28,4 +28,9 @@
   "triggers": { "crons": ["0 3 * * 1"] },
 
   "observability": { "enabled": true },
+
+  // Origin van de app en WebAuthn RP-ID (zie src/config.ts). Lokaal = Vite-devserver.
+  // Productie krijgt eigen waarden in "env.production.vars" bij de eerste deploy (fase 3b).
+  // Passkeys zijn gebonden aan RP_ID: een lokale passkey werkt niet in productie.
+  "vars": { "APP_ORIGIN": "http://localhost:5173", "RP_ID": "localhost" },
 }

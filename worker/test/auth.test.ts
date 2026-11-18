@@ -1,6 +1,7 @@
-import { env } from 'cloudflare:workers';
+import { env, exports } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { generateEnrollCode, hashEnrollCode, sha256Hex } from '../src/auth/crypto';
+import { appConfig } from '../src/config';
 import * as cli from '../scripts/enroll-code.mjs';
 import { SoftAuthenticator } from './authenticator';
 import { ORIGIN, rawCall, SESSION_COOKIE_HEADER } from './helpers';
@@ -709,5 +710,50 @@ describe('code: ongeldig na 5 foute pogingen in totaal', () => {
     expect(
       (await new Device('203.0.113.63').post('/api/auth/enroll/redeem', { code })).status,
     ).toBe(403);
+  });
+});
+
+describe('RP-ID en origin komen uit config, niet uit het verzoek', () => {
+  const OTHER = 'http://andere-host.example';
+  const viaOtherHost = (path: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    headers.set('Origin', OTHER);
+    return exports.default.fetch(`${OTHER}${path}`, { ...init, headers });
+  };
+
+  const cookieOf = (device: Device) => [...device.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+
+  it('een andere host met zijn eigen Origin wordt geweigerd (CSRF volgt APP_ORIGIN)', async () => {
+    const { device } = await setupFirstDevice();
+    const res = await viaOtherHost('/api/sync', {
+      method: 'POST',
+      body: '{}',
+      headers: { Cookie: cookieOf(device) },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'bad_origin' });
+  });
+
+  it('WebAuthn-opties gebruiken RP_ID uit config, ook via een andere host', async () => {
+    const { device } = await setupFirstDevice();
+    const res = await exports.default.fetch(`${OTHER}/api/auth/register/options`, {
+      method: 'POST',
+      headers: { Cookie: cookieOf(device), Origin: ORIGIN },
+      body: '{}',
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { rp: { id: string } }).rp.id).toBe('localhost');
+  });
+
+  it('ontbrekende of inconsistente config → fout bij het opstarten (fail closed)', () => {
+    expect(() => appConfig({})).toThrow(/APP_ORIGIN/);
+    expect(() => appConfig({ APP_ORIGIN: 'http://localhost:5173' })).toThrow(/RP_ID/);
+    expect(() =>
+      appConfig({ APP_ORIGIN: 'https://fit.example.com', RP_ID: 'ander.example' }),
+    ).toThrow(/RP_ID/);
+    expect(appConfig({ APP_ORIGIN: 'https://fit.example.com/', RP_ID: 'example.com' })).toEqual({
+      origin: 'https://fit.example.com',
+      rpID: 'example.com',
+    });
   });
 });

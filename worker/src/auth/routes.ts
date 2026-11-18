@@ -9,6 +9,7 @@ import {
 } from '@simplewebauthn/server';
 import { Hono } from 'hono';
 import { badRequest, readJson, type App, type Ctx } from '../app';
+import { appConfig } from '../config';
 import { fromBase64Url, generateEnrollCode, hashEnrollCode, toBase64Url } from './crypto';
 import { clientIp, hitRateLimit, LIMITS, type RateLimitRule } from './ratelimit';
 import {
@@ -33,9 +34,9 @@ const MIN_PASSKEYS_TO_CLOSE = 2;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /** rpID en origin volgen uit de URL waarop de app draait (localhost of het productiedomein). */
+/** RP-ID en origin uit config (wrangler vars), nooit uit het verzoek. */
 function relyingParty(c: Ctx) {
-  const url = new URL(c.req.url);
-  return { rpID: url.hostname, origin: url.origin };
+  return appConfig(c.env);
 }
 
 async function registrationOpen(db: D1Database): Promise<boolean> {

@@ -179,3 +179,10 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   pogingen in totaal (alle IP's samen) vervallen alle openstaande codes, dus ook de
   herstelcode; elke nieuwe code zet de teller terug op 0 (kolom auth_state.enroll_failures).
   Rate-limit-tellers staan in D1 (tabel rate_limits), niet in het geheugen van de Worker.
+- Registratie (2026-11-18, akkoord Rube): een passkey registreren vereist ALTIJD een
+  ingelogde sessie of een eenmalige code, ook bij de allereerste setup. Er is geen open
+  venster waarin een anonieme bezoeker een passkey kan registreren. Codes komen van
+  reopen-registration (eerste setup + noodpad) of van een ingelogd toestel.
+- RP-ID en origin (2026-11-18) komen uit config (wrangler vars APP_ORIGIN en RP_ID, zie
+  worker/src/config.ts), nooit uit het verzoek. Ontbrekende of inconsistente config =
+  weigeren (fail closed).
