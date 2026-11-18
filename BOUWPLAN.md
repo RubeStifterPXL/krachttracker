@@ -263,7 +263,18 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   invoer accepteert `,` en `.`.
 
 ## Fase 6 — Volledige MCP-toolset
-- Alle tools uit CLAUDE.md, op dezelfde `/core` + D1-laag.
+- Alle LEEStools uit CLAUDE.md, op dezelfde `/core` + D1-laag (via `readOnlyDb`).
+  Schrijftools pas na een nieuwe, expliciete beslissing (CLAUDE.md: MCP v1 alleen lezend).
+- Connector-toegangen tonen + intrekken in Account (2026-11-18): lijst van OAuth-grants
+  (client, sinds, laatst gebruikt) via `OAUTH_PROVIDER.listUserGrants('rube')`, knop
+  "Intrekken" via `revokeGrant` (trekt ook de tokens in). Nu kan dat alleen door de
+  KV-records met de hand te wissen. Let op: een passkey verwijderen trekt OAuth-grants
+  NIET in; "Alles intrekken" hoort er dus ook bij.
+- Token-levensduur (stand 2026-11-18): access token 1 uur (`accessTokenTTL`), refresh
+  token 30 dagen vast vanaf het koppelen (standaard `refreshTokenTTL`, roteert bij elk
+  gebruik). Gevolg: de connector in claude.ai vraagt elke 30 dagen opnieuw toestemming.
+  Te beslissen: zo laten, of `refreshTokenIdleTTL` (bv. 30 dagen schuivend, zolang de
+  connector gebruikt wordt).
 - ✅ Claude beantwoordt correct "wat is mijn doelgewicht voor bench volgende sessie?"
   en "ligt mijn cut op schema?".
 
