@@ -15,7 +15,10 @@ import { revokeAllOAuth } from './oauth-revoke.mjs';
 
 const workerDir = fileURLToPath(new URL('..', import.meta.url));
 const remote = process.argv.includes('--remote');
-const where = remote ? ['--remote'] : ['--local', '--persist-to', '../.wrangler/state'];
+// Remote = ALTIJD productie: het top-level blok heeft geen productie-ID's.
+const where = remote
+  ? ['--remote', '--env', 'production']
+  : ['--local', '--persist-to', '../.wrangler/state'];
 
 function wrangler(args) {
   const result = spawnSync('npx', ['wrangler', ...args], {

@@ -1,11 +1,14 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "name": "fitnesstracker",
+  // Top-level = LOKAAL (npm run dev, tests). Bevat GEEN productie-ID's: een `wrangler deploy`
+  // zonder --env kan dus nooit aan productiedata (de placeholder-ID's bestaan niet).
+  // Productie staat uitsluitend in "env.production" en gaat ALLEEN via `npm run deploy`.
+  "name": "fitnesstracker-lokaal",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
 
-  // PWA (static assets), API en (fase 3b) MCP/OAuth op dezelfde origin.
+  // PWA (static assets), API en MCP/OAuth op dezelfde origin.
   // De assets-map wordt door @cloudflare/vite-plugin ingevuld bij de build van /web.
   "assets": {
     "not_found_handling": "single-page-application",
@@ -13,21 +16,17 @@
     "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/authorize", "/oauth/*", "/.well-known/*"],
   },
 
+  // Lokale placeholders (de lokale dev-data in /.wrangler/state hangt aan deze ID's).
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "fitnesstracker",
-      // Productie (aangemaakt 2026-11-18, regio WEUR).
-      "database_id": "0efb9b17-fb7b-4f8c-bc54-24e8745b24a1",
-      // Lokaal (npm run dev, --local) blijft de bestaande dev-database onder het oude
-      // placeholder-ID, zodat lokale passkeys en testdata niet verloren gaan.
-      "preview_database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations",
     },
   ],
 
-  // KV (gratis plan, geen betaalmethode nodig). Lokale placeholders; echte namespaces pas bij
-  // de deploy aanmaken (na bevestiging van Rube).
+  // KV (gratis plan, geen betaalmethode nodig):
   // - OAUTH_KV:  OAuth-provider (clients, grants, tokens; alleen gehasht).
   // - BACKUP_KV: wekelijkse JSON-export, laatste 8 versies (fase 7). GEEN R2: dat vraagt een
   //              betaalmethode, en de app moet gegarandeerd gratis blijven.
@@ -43,10 +42,34 @@
 
   // Origin van de app en WebAuthn RP-ID (zie src/config.ts). Lokaal = Vite-devserver op de
   // eigen poort 5180 (nooit 5173, zie web/vite.config.ts).
-  // Productie krijgt eigen waarden in "env.production.vars" bij de eerste deploy (fase 3b).
   // Passkeys zijn gebonden aan RP_ID: een lokale passkey werkt niet in productie.
   "vars": { "APP_ORIGIN": "http://localhost:5180", "RP_ID": "localhost" },
 
   // Alleen voor `wrangler dev` los van Vite: ook een vaste, ongebruikelijke poort.
   "dev": { "port": 8797, "inspector_port": 9238 },
+
+  "env": {
+    // PRODUCTIE: https://krachttracker.rubestifter.workers.dev (aangemaakt 2026-11-18).
+    // Bindings en vars worden door wrangler niet geërfd, dus ze staan hier volledig.
+    // RP_ID wijzigen = alle passkeys opnieuw registreren (CLAUDE.md).
+    "production": {
+      "name": "krachttracker",
+      "vars": {
+        "APP_ORIGIN": "https://krachttracker.rubestifter.workers.dev",
+        "RP_ID": "krachttracker.rubestifter.workers.dev",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "fitnesstracker",
+          "database_id": "0efb9b17-fb7b-4f8c-bc54-24e8745b24a1",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "kv_namespaces": [
+        { "binding": "OAUTH_KV", "id": "4587c17063e74657a0aed11718c11548" },
+        { "binding": "BACKUP_KV", "id": "da0df60473ca4e0d91b4eafe2d6721c9" },
+      ],
+    },
+  },
 }
