@@ -168,7 +168,7 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   wachtrij, behalve die in de foutenlijst.
 - Klokverschil (2026-11-18): de client bewaart clockOffset = serverTime − lokale tijd,
   bijgewerkt na elke sync, en stempelt elke nieuwe updatedAt/deletedAt met
-  . Zo wordt een toestel dat voorloopt na de
+  `syncedNow(lokale tijd, clockOffset)`. Zo wordt een toestel dat voorloopt na de
   eerste sync niet meer geweigerd. De correctie per "clock"-rij blijft als vangnet: die
   rij krijgt min(oorspronkelijke tijd + offset, serverTime), dus nooit een latere tijd dan
   nodig. LWW-afweging: met altijd serverTime zou een oude offline bewerking een nieuwere
