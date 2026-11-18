@@ -1,0 +1,307 @@
+import { env, exports } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { readOnlyDb } from '../src/mcp/readonly-db';
+import { BENCH, ORIGIN, SEEDED_EXERCISES, SESSION_COOKIE_HEADER } from './helpers';
+
+/**
+ * MCP-spike (fase 3b): OAuth via @cloudflare/workers-oauth-provider, /mcp ALLEEN LEZEND.
+ * De volledige flow zoals claude.ai hem doet: registreren (DCR) → /authorize met de
+ * passkey-sessie → toestemming → code → token (PKCE) → /mcp met Bearer, zonder Origin.
+ */
+const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
+const RESOURCE = `${ORIGIN}/mcp`;
+const fetchWorker = (path: string, init?: RequestInit) =>
+  exports.default.fetch(`${ORIGIN}${path}`, init);
+
+const b64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+async function pkce() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)),
+  );
+  return { verifier, challenge: b64url(digest) };
+}
+
+async function registerClient(): Promise<string> {
+  const res = await fetchWorker('/oauth/register', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      client_name: 'Testclient',
+      redirect_uris: [REDIRECT],
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+    }),
+  });
+  expect(res.status).toBe(201);
+  return ((await res.json()) as { client_id: string }).client_id;
+}
+
+function authorizeUrl(clientId: string, challenge: string) {
+  const q = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: REDIRECT,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    state: 'staat-123',
+    scope: 'mcp:read',
+    resource: RESOURCE,
+  });
+  return `/authorize?${q}`;
+}
+
+const cookiesFrom = (res: Response) =>
+  res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
+
+/** Toestemmingspagina tonen en goedkeuren; geeft de redirect (met ?code=) terug. */
+async function approve(clientId: string, challenge: string, init: { origin?: string } = {}) {
+  const page = await fetchWorker(authorizeUrl(clientId, challenge), {
+    headers: { Cookie: SESSION_COOKIE_HEADER },
+  });
+  expect(page.status).toBe(200);
+  const html = await page.text();
+  const handle = /name="handle" value="([^"]+)"/.exec(html)?.[1];
+  expect(handle, 'consent-handle in de pagina').toBeTruthy();
+
+  const form = new URLSearchParams({ handle: handle as string, decision: 'approve' });
+  form.append('scope', 'mcp:read');
+  return fetchWorker(authorizeUrl(clientId, challenge), {
+    method: 'POST',
+    redirect: 'manual',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      Cookie: `${SESSION_COOKIE_HEADER}; ${cookiesFrom(page)}`,
+      Origin: init.origin ?? ORIGIN,
+    },
+    body: form,
+  });
+}
+
+async function accessToken(): Promise<string> {
+  const clientId = await registerClient();
+  const { verifier, challenge } = await pkce();
+  const redirect = await approve(clientId, challenge);
+  expect(redirect.status).toBe(302);
+  const location = new URL(redirect.headers.get('Location') as string);
+  expect(location.origin + location.pathname).toBe(REDIRECT);
+  expect(location.searchParams.get('state')).toBe('staat-123');
+
+  const token = await fetchWorker('/oauth/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: location.searchParams.get('code') as string,
+      redirect_uri: REDIRECT,
+      client_id: clientId,
+      code_verifier: verifier,
+      resource: RESOURCE,
+    }),
+  });
+  expect(token.status).toBe(200);
+  return ((await token.json()) as { access_token: string }).access_token;
+}
+
+let rpcId = 0;
+/** JSON-RPC naar /mcp zoals een MCP-client het doet: Bearer-token, GEEN Origin-header. */
+async function mcp(token: string | null, method: string, params: unknown = {}) {
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    accept: 'application/json, text/event-stream',
+    'mcp-protocol-version': '2025-06-18',
+  };
+  if (token) headers.authorization = `Bearer ${token}`;
+  return fetchWorker('/mcp', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
+  });
+}
+
+async function mcpJson(token: string, method: string, params: unknown = {}) {
+  const res = await mcp(token, method, params);
+  expect(res.status).toBe(200);
+  return (await res.json()) as { result?: any; error?: { code: number; message: string } };
+}
+
+async function dbFingerprint() {
+  const [seq, sets, exercises] = await env.DB.batch<{ n: number }>([
+    env.DB.prepare('SELECT seq AS n FROM sync_state WHERE id = 1'),
+    env.DB.prepare('SELECT count(*) AS n FROM sets'),
+    env.DB.prepare(
+      "SELECT count(*) AS n FROM exercises WHERE deleted_at IS NULL AND name NOT LIKE '%MCP%'",
+    ),
+  ]);
+  return [seq, sets, exercises].map((r) => r?.results[0]?.n);
+}
+
+describe('MCP: zonder geldig OAuth-token geen toegang', () => {
+  it('geen token → 401 met verwijzing naar de resource-metadata', async () => {
+    const res = await mcp(null, 'tools/list');
+    expect(res.status).toBe(401);
+    expect(res.headers.get('WWW-Authenticate')).toMatch(/resource_metadata=/);
+  });
+
+  it('verzonnen token → 401', async () => {
+    expect((await mcp('nep-token', 'tools/list')).status).toBe(401);
+  });
+
+  it('de app-sessiecookie is geen OAuth-token → 401', async () => {
+    const res = await fetchWorker('/mcp', {
+      method: 'POST',
+      headers: { Cookie: SESSION_COOKIE_HEADER, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('metadata van de authorization server is publiek', async () => {
+    const res = await fetchWorker('/.well-known/oauth-authorization-server');
+    expect(res.status).toBe(200);
+    const meta = (await res.json()) as { authorization_endpoint: string; token_endpoint: string };
+    expect(meta.authorization_endpoint).toBe(`${ORIGIN}/authorize`);
+    expect(meta.token_endpoint).toBe(`${ORIGIN}/oauth/token`);
+  });
+});
+
+describe('/authorize vraagt de passkey-sessie', () => {
+  it('zonder sessie: geen toestemmingsformulier', async () => {
+    const clientId = await registerClient();
+    const { challenge } = await pkce();
+    const res = await fetchWorker(authorizeUrl(clientId, challenge));
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).not.toMatch(/name="handle"/);
+    expect(html).toMatch(/Inloggen/);
+  });
+
+  it('toestemming geven zonder sessie kan niet', async () => {
+    const clientId = await registerClient();
+    const { challenge } = await pkce();
+    const res = await fetchWorker(authorizeUrl(clientId, challenge), {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', Origin: ORIGIN },
+      body: new URLSearchParams({ handle: 'x', decision: 'approve' }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('toestemmingsformulier met een vreemde Origin → 403', async () => {
+    const clientId = await registerClient();
+    const { challenge } = await pkce();
+    const res = await approve(clientId, challenge, { origin: 'https://kwaadaardig.example' });
+    expect(res.status).toBe(403);
+  });
+
+  it('de pagina toont de client en waar de toegang naartoe gaat, en laat zich niet framen', async () => {
+    const clientId = await registerClient();
+    const { challenge } = await pkce();
+    const res = await fetchWorker(authorizeUrl(clientId, challenge), {
+      headers: { Cookie: SESSION_COOKIE_HEADER },
+    });
+    const html = await res.text();
+    expect(html).toContain('Testclient');
+    expect(html).toContain('claude.ai');
+    expect(
+      res.headers.get('X-Frame-Options') ?? res.headers.get('Content-Security-Policy'),
+    ).toMatch(/DENY|frame-ancestors 'none'/i);
+  });
+});
+
+describe('MCP met geldig token (zonder Origin-header)', () => {
+  it('ping: servertijd en aantal oefeningen', async () => {
+    const token = await accessToken();
+    const init = await mcpJson(token, 'initialize', {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'test', version: '0' },
+    });
+    expect(init.result?.serverInfo?.name).toBe('krachttracker');
+
+    const res = await mcpJson(token, 'tools/call', { name: 'ping', arguments: {} });
+    const data = JSON.parse(res.result.content[0].text);
+    expect(data.exerciseCount).toBe(SEEDED_EXERCISES);
+    expect(Math.abs(Date.parse(data.serverTime) - Date.now())).toBeLessThan(60_000);
+  });
+
+  it('get_next_targets op naam: doelen zoals het logscherm', async () => {
+    const token = await accessToken();
+    const res = await mcpJson(token, 'tools/call', {
+      name: 'get_next_targets',
+      arguments: { exercise: 'bankdrukken (stang)' },
+    });
+    const data = JSON.parse(res.result.content[0].text);
+    expect(data.exercise.id).toBe(BENCH);
+    expect(data.targets).toHaveLength(2);
+  });
+});
+
+describe('MCP is ALLEEN LEZEND: schrijven is onmogelijk', () => {
+  it('tools/list bevat alleen leestools, allemaal readOnlyHint', async () => {
+    const token = await accessToken();
+    const { result } = await mcpJson(token, 'tools/list');
+    const tools = result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[];
+    expect(tools.map((t) => t.name).sort()).toEqual(['get_next_targets', 'ping']);
+    for (const t of tools) expect(t.annotations?.readOnlyHint, t.name).toBe(true);
+    expect(tools.map((t) => t.name).join(' ')).not.toMatch(/log|create|update|delete|set_|write/);
+  });
+
+  it('een schrijftool aanroepen faalt en verandert niets in de database', async () => {
+    const token = await accessToken();
+    const before = await dbFingerprint();
+    for (const name of ['log_set', 'log_bodyweight', 'create_exercise', 'sync', 'delete_set']) {
+      const res = await mcpJson(token, 'tools/call', {
+        name,
+        arguments: { id: 'x', weightKg: 100, reps: 5 },
+      });
+      const failed = res.error !== undefined || res.result?.isError === true;
+      expect(failed, name).toBe(true);
+    }
+    expect(await dbFingerprint()).toEqual(before);
+  });
+
+  it('het OAuth-token geeft geen toegang tot het schrijfpad van de app (/api/sync)', async () => {
+    const token = await accessToken();
+    const res = await fetchWorker('/api/sync', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        Origin: ORIGIN,
+      },
+      body: JSON.stringify({ since: 0, changes: {} }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('de database-wrapper van MCP weigert elke schrijfopdracht', async () => {
+    const db = readOnlyDb(env.DB);
+    for (const sql of [
+      'INSERT INTO sets (id) VALUES (1)',
+      'UPDATE exercises SET name = 1',
+      'DELETE FROM sets',
+      'DROP TABLE sets',
+      '  insert into sets (id) values (1)',
+      'WITH x AS (SELECT 1) DELETE FROM sets',
+      'SELECT 1; DELETE FROM sets',
+      'REPLACE INTO sets (id) VALUES (1)',
+      'PRAGMA writable_schema = 1',
+    ]) {
+      expect(() => db.prepare(sql), sql).toThrow(/alleen lezen/i);
+    }
+    await expect(async () => db.batch([])).rejects.toThrow(/alleen lezen/i);
+    await expect(async () => db.exec('DELETE FROM sets')).rejects.toThrow(/alleen lezen/i);
+    expect((await db.prepare('SELECT 1 AS n').first<{ n: number }>())?.n).toBe(1);
+  });
+});
