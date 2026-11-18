@@ -171,6 +171,13 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
 - `@cloudflare/workers-oauth-provider` in dezelfde Worker; authorize-pagina vereist de
   passkey-sessie uit fase 3 (geen wegwerp-login nodig).
 - 1 dummy-tool (bv. `ping` → servertijd + aantal oefeningen).
+- Origin-middleware: de CSRF-controle (`api.use('*')` in worker/src/api.ts) geldt alleen
+  voor `/api/*`. De OAuth-routes (`/token`, `/register`) en `/mcp` vallen erbuiten: dat is
+  verkeer tussen servers (claude.ai → Worker) zonder Origin-header. Ze worden beschermd
+  door OAuth: bearer-tokens, PKCE en een vaste redirect-URI. De authorize-pagina
+  (`/authorize`) draait in de browser en vraagt de passkey-sessie (cookie SameSite=Strict);
+  het toestemmingsformulier (POST) krijgt wel een Origin-controle. Een test bewijst dat
+  `/mcp` zonder token 401 geeft en met een geldig token werkt zonder Origin-header.
 - Eerste deploy naar Cloudflare (`wrangler login` doe jij zelf).
 - ✅ Connector toegevoegd in claude.ai (Customize > Connectors), OAuth-flow werkt,
   Claude kan `ping` aanroepen.
