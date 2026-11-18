@@ -29,8 +29,12 @@
 
   "observability": { "enabled": true },
 
-  // Origin van de app en WebAuthn RP-ID (zie src/config.ts). Lokaal = Vite-devserver.
+  // Origin van de app en WebAuthn RP-ID (zie src/config.ts). Lokaal = Vite-devserver op de
+  // eigen poort 5180 (nooit 5173, zie web/vite.config.ts).
   // Productie krijgt eigen waarden in "env.production.vars" bij de eerste deploy (fase 3b).
   // Passkeys zijn gebonden aan RP_ID: een lokale passkey werkt niet in productie.
-  "vars": { "APP_ORIGIN": "http://localhost:5173", "RP_ID": "localhost" },
+  "vars": { "APP_ORIGIN": "http://localhost:5180", "RP_ID": "localhost" },
+
+  // Alleen voor `wrangler dev` los van Vite: ook een vaste, ongebruikelijke poort.
+  "dev": { "port": 8797, "inspector_port": 9238 },
 }

@@ -367,7 +367,7 @@ const collection = {
 
 const environment = {
   name: 'local',
-  values: [{ key: 'baseUrl', value: 'http://localhost:5173', type: 'default', enabled: true }],
+  values: [{ key: 'baseUrl', value: 'http://localhost:5180', type: 'default', enabled: true }],
 };
 
 writeFileSync(

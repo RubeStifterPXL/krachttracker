@@ -747,7 +747,7 @@ describe('RP-ID en origin komen uit config, niet uit het verzoek', () => {
 
   it('ontbrekende of inconsistente config → fout bij het opstarten (fail closed)', () => {
     expect(() => appConfig({})).toThrow(/APP_ORIGIN/);
-    expect(() => appConfig({ APP_ORIGIN: 'http://localhost:5173' })).toThrow(/RP_ID/);
+    expect(() => appConfig({ APP_ORIGIN: 'http://localhost:5180' })).toThrow(/RP_ID/);
     expect(() =>
       appConfig({ APP_ORIGIN: 'https://fit.example.com', RP_ID: 'ander.example' }),
     ).toThrow(/RP_ID/);
