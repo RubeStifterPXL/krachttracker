@@ -23,7 +23,8 @@
     "test:api": "node postman/run.mjs",
     "reopen-registration": "node worker/scripts/reopen-registration.mjs",
     "dev:session": "node worker/scripts/dev-session.mjs",
-    "mcp:smoke": "node worker/scripts/mcp-smoke.mjs"
+    "mcp:smoke": "node worker/scripts/mcp-smoke.mjs",
+    "revoke-oauth": "node worker/scripts/revoke-oauth.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

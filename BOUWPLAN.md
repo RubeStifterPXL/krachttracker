@@ -268,9 +268,14 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   Schrijftools pas na een nieuwe, expliciete beslissing (CLAUDE.md: MCP v1 alleen lezend).
 - Connector-toegangen tonen + intrekken in Account (2026-11-18): lijst van OAuth-grants
   (client, sinds, laatst gebruikt) via `OAUTH_PROVIDER.listUserGrants('rube')`, knop
-  "Intrekken" via `revokeGrant` (trekt ook de tokens in). Nu kan dat alleen door de
-  KV-records met de hand te wissen. Let op: een passkey verwijderen trekt OAuth-grants
-  NIET in; "Alles intrekken" hoort er dus ook bij.
+  "Intrekken" via `revokeGrant` (trekt ook de tokens in). Let op: een passkey verwijderen
+  trekt OAuth-grants NIET in; "Alles intrekken" hoort er dus ook bij.
+- **NOODPAD tot deze UI er is (2026-11-18):** `npm run revoke-oauth -- --remote`
+  (productie) of `npm run revoke-oauth` (lokaal). Wist ALLE OAuth-grants en access tokens
+  in `OAUTH_KV` via wrangler; clients blijven; toont alleen aantallen. Daarna vraagt
+  claude.ai opnieuw toestemming (met je passkey). Kern in `worker/scripts/oauth-revoke.mjs`,
+  getest in `worker/test/mcp.test.ts` (token en refresh token werken daarna niet meer) en
+  lokaal echt gedraaid (3 grants + 3 tokens ingetrokken, clients bleven).
 - Token-levensduur (stand 2026-11-18): access token 1 uur (`accessTokenTTL`), refresh
   token 30 dagen vast vanaf het koppelen (standaard `refreshTokenTTL`, roteert bij elk
   gebruik). Gevolg: de connector in claude.ai vraagt elke 30 dagen opnieuw toestemming.

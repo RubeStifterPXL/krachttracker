@@ -1,6 +1,7 @@
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { readOnlyDb } from '../src/mcp/readonly-db';
+import { revokeAllOAuth } from '../scripts/oauth-revoke.mjs';
 import { getOAuthApi } from '@cloudflare/workers-oauth-provider';
 import { providerOptions } from '../src/index';
 import { isAllowedRedirect } from '../src/oauth/redirects';
@@ -461,5 +462,75 @@ describe('rate-limit op de OAuth-endpoints (beschermt het KV-schrijfquotum)', ()
     const blocked = await tokenFrom('198.51.100.40');
     expect(blocked.status).toBe(429);
     expect(await blocked.json()).toMatchObject({ error: 'temporarily_unavailable' });
+  });
+});
+
+describe('noodpad: alle OAuth-toegangen intrekken (npm run revoke-oauth)', () => {
+  /** Zelfde store-interface als het CLI-script, maar rechtstreeks op de KV-binding. */
+  const kvStore = (kv: KVNamespace) => ({
+    async list(prefix: string) {
+      const names: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await kv.list({ prefix, ...(cursor ? { cursor } : {}) });
+        names.push(...page.keys.map((k) => k.name));
+        cursor = page.list_complete ? undefined : page.cursor;
+      } while (cursor);
+      return names;
+    },
+    async deleteMany(keys: string[]) {
+      await Promise.all(keys.map((k) => kv.delete(k)));
+    },
+  });
+
+  it('na het intrekken werken access- en refresh-tokens niet meer; clients blijven', async () => {
+    const clientId = await registerClient();
+    const { verifier, challenge } = await pkce();
+    const location = new URL(
+      (await approve(clientId, challenge)).headers.get('Location') as string,
+    );
+    const tokenRes = await fetchWorker('/oauth/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: location.searchParams.get('code') as string,
+        redirect_uri: REDIRECT,
+        client_id: clientId,
+        code_verifier: verifier,
+        resource: RESOURCE,
+      }),
+    });
+    const { access_token, refresh_token } = (await tokenRes.json()) as {
+      access_token: string;
+      refresh_token: string;
+    };
+    expect(refresh_token).toBeTruthy();
+    expect((await mcp(access_token, 'tools/list')).status).toBe(200);
+
+    const clientsBefore = (await env.OAUTH_KV.list({ prefix: 'client:' })).keys.length;
+    const result = await revokeAllOAuth(kvStore(env.OAUTH_KV));
+    expect(result.grants).toBeGreaterThanOrEqual(1);
+    expect(result.tokens).toBeGreaterThanOrEqual(1);
+
+    expect((await mcp(access_token, 'tools/list')).status).toBe(401);
+    const refreshed = await fetchWorker('/oauth/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token,
+        client_id: clientId,
+      }),
+    });
+    expect(refreshed.status).toBe(400);
+    expect((await env.OAUTH_KV.list({ prefix: 'grant:' })).keys).toHaveLength(0);
+    expect((await env.OAUTH_KV.list({ prefix: 'token:' })).keys).toHaveLength(0);
+    expect((await env.OAUTH_KV.list({ prefix: 'client:' })).keys.length).toBe(clientsBefore);
+  });
+
+  it('niets te doen = 0 ingetrokken, geen fout', async () => {
+    const store = { list: async () => [] as string[], deleteMany: async () => {} };
+    expect(await revokeAllOAuth(store)).toEqual({ grants: 0, tokens: 0 });
   });
 });
