@@ -79,6 +79,25 @@ const sameVersion = (a: OutboxEntry, b: OutboxEntry) =>
   a.row.deletedAt === b.row.deletedAt;
 
 /**
+ * Huidige tijd volgens de server: lokale klok + het laatst gemeten klokverschil.
+ * Gebruik dit voor ELKE nieuwe updatedAt/deletedAt; de client werkt `clockOffsetMs` bij
+ * na elke sync (uit `planAfterSync`).
+ */
+export function syncedNow(localNowMs: number, clockOffsetMs: number): string {
+  return new Date(Math.round(localNowMs + clockOffsetMs)).toISOString();
+}
+
+/**
+ * Tijd voor een "clock"-rij: de echte tijd van de bewerking (lokale tijd + offset), maar
+ * nooit later dan serverTime. Een latere tijd zou een oude bewerking onterecht laten winnen
+ * van een nieuwere bewerking op een ander toestel (last-write-wins).
+ */
+function correctClockTime(local: string, offsetMs: number, serverTime: string): string {
+  const shifted = new Date(Date.parse(local) + offsetMs).toISOString();
+  return shifted < serverTime ? shifted : serverTime;
+}
+
+/**
  * Wat de client na een /api/sync-antwoord met zijn wachtrij doet. Puur: de aanroeper
  * schrijft `queue`, `failures` en `corrected` naar IndexedDB.
  */
@@ -92,6 +111,7 @@ export function planAfterSync(input: SyncPlanInput): SyncPlan {
     sentByEntity.set(e.entity, list);
   }
 
+  const offsetMs = Date.parse(outcome.serverTime) - Date.parse(clientNow);
   const failures = new Map<string, SyncFailure>();
   for (const f of input.failures ?? []) failures.set(keyOf(f.entry), f);
 
@@ -102,10 +122,14 @@ export function planAfterSync(input: SyncPlanInput): SyncPlan {
     if (r.reason === 'validation') {
       failures.set(keyOf(entry), { entry, issues: r.issues });
     } else {
-      const t = outcome.serverTime;
+      const fix = (t: string) => correctClockTime(t, offsetMs, outcome.serverTime);
       corrected.push({
         entity: entry.entity,
-        row: { ...entry.row, updatedAt: t, deletedAt: entry.row.deletedAt === null ? null : t },
+        row: {
+          ...entry.row,
+          updatedAt: fix(entry.row.updatedAt),
+          deletedAt: entry.row.deletedAt === null ? null : fix(entry.row.deletedAt),
+        },
       });
     }
   }
@@ -135,7 +159,7 @@ export function planAfterSync(input: SyncPlanInput): SyncPlan {
     queue: [...next.values()],
     failures: [...failures.values()],
     corrected,
-    clockOffsetMs: Date.parse(outcome.serverTime) - Date.parse(clientNow),
+    clockOffsetMs: offsetMs,
     fullResync: outcome.fullResync,
   };
 }

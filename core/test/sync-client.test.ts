@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { planAfterSync, type OutboxEntry, type SyncOutcome } from '../src/index';
+import {
+  isCanonicalTimestamp,
+  planAfterSync,
+  syncedNow,
+  type OutboxEntry,
+  type SyncOutcome,
+} from '../src/index';
 
 /**
  * Client-kant van de sync: wat er na een antwoord van /api/sync met de wachtrij gebeurt.
@@ -66,6 +72,51 @@ describe('client-sync: wachtrij na een antwoord', () => {
     // De gecorrigeerde rij moet ook lokaal opgeslagen worden, anders loopt die achter.
     expect(ids(plan.corrected)).toEqual(['bodyweight:a', 'bodyweight:weg']);
     expect(plan.clockOffsetMs).toBe(-90 * 60 * 1000);
+  });
+
+  it('"clock": de rij krijgt haar echte tijd (updatedAt + offset), nooit later dan nodig', () => {
+    // Klok loopt 90 min voor. Bewerkt om lokaal T(80) = echt T(-10); gesynct om lokaal T(90).
+    const sent = [entry('vroeg', T(80)), entry('weg', T(85), T(85))];
+    const plan = planAfterSync({
+      queue: sent,
+      sent,
+      outcome: ok({
+        rejected: [
+          { entity: 'bodyweight', index: 0, id: 'vroeg', reason: 'clock', issues: [] },
+          { entity: 'bodyweight', index: 1, id: 'weg', reason: 'clock', issues: [] },
+        ],
+      }),
+      localRows: [],
+      clientNow: FUTURE,
+    });
+    expect(plan.queue.map((e) => [e.row.id, e.row.updatedAt, e.row.deletedAt])).toEqual([
+      ['vroeg', T(-10), null],
+      ['weg', T(-5), T(-5)],
+    ]);
+  });
+
+  it('"clock": nooit een tijd na serverTime, ook niet als de klok tussendoor verspringt', () => {
+    // updatedAt ligt nog verder dan clientNow (klok sprong terug na de bewerking).
+    const sent = [entry('sprong', T(120))];
+    const plan = planAfterSync({
+      queue: sent,
+      sent,
+      outcome: ok({
+        rejected: [{ entity: 'bodyweight', index: 0, id: 'sprong', reason: 'clock', issues: [] }],
+      }),
+      localRows: [],
+      clientNow: FUTURE,
+    });
+    expect(plan.queue[0]?.row.updatedAt).toBe(SERVER_NOW);
+  });
+});
+
+describe('client-sync: klokverschil', () => {
+  it('syncedNow past de offset toe en geeft een canonieke tijdstempel', () => {
+    const local = Date.parse(T(60));
+    expect(syncedNow(local, -60 * 60 * 1000)).toBe(T(0));
+    expect(syncedNow(local, 0)).toBe(T(60));
+    expect(isCanonicalTimestamp(syncedNow(local + 0.4, 0))).toBe(true);
   });
 
   it('"validation": de rij gaat naar de zichtbare foutenlijst, met de rij en de reden', () => {

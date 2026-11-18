@@ -15,7 +15,10 @@ class Device {
 
   constructor(readonly ip = '203.0.113.1') {}
 
-  async fetch(path: string, init: RequestInit & { origin?: string | null } = {}): Promise<Response> {
+  async fetch(
+    path: string,
+    init: RequestInit & { origin?: string | null } = {},
+  ): Promise<Response> {
     const headers = new Headers(init.headers);
     if (this.cookies.size > 0) {
       headers.set('Cookie', [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '));
@@ -83,7 +86,11 @@ async function cliReopen(ttlMs = 15 * 60 * 1000): Promise<string> {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO enroll_codes (code_hash, source, created_at, expires_at) VALUES (?1, 'cli', ?2, ?3)`,
-    ).bind(await hashEnrollCode(code), new Date().toISOString(), new Date(Date.now() + ttlMs).toISOString()),
+    ).bind(
+      await hashEnrollCode(code),
+      new Date().toISOString(),
+      new Date(Date.now() + ttlMs).toISOString(),
+    ),
     env.DB.prepare('UPDATE auth_state SET registration_open = 1 WHERE id = 1'),
   ]);
   return code;
@@ -112,7 +119,9 @@ describe('CLI-script en Worker gebruiken dezelfde code-hash', () => {
     const fromCli = cli.generateEnrollCode();
     expect(await hashEnrollCode(fromCli)).toBe(await cli.hashEnrollCode(fromCli));
     const fromWorker = generateEnrollCode();
-    expect(await cli.hashEnrollCode(fromWorker.toLowerCase())).toBe(await hashEnrollCode(fromWorker));
+    expect(await cli.hashEnrollCode(fromWorker.toLowerCase())).toBe(
+      await hashEnrollCode(fromWorker),
+    );
     expect(fromCli).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){4}$/);
   });
 });
@@ -138,7 +147,9 @@ describe('zonder sessie', () => {
   it('een verzonnen of oude cookie geeft geen toegang', async () => {
     const res = await rawCall('/api/exercises', { headers: { Cookie: SESSION_COOKIE_HEADER } });
     expect(res.status).toBe(401); // de testsessie is in beforeEach gewist
-    const forged = await rawCall('/api/exercises', { headers: { Cookie: '__Host-session=verzonnen' } });
+    const forged = await rawCall('/api/exercises', {
+      headers: { Cookie: '__Host-session=verzonnen' },
+    });
     expect(forged.status).toBe(401);
   });
 
@@ -166,7 +177,9 @@ describe('eerste setup met een eenmalige code', () => {
     expect(await res.json()).toMatchObject({ ok: true, passkey: { name: 'gsm' }, passkeyCount: 1 });
 
     const sessionCookie = device.setCookieLog.find((l) => l.startsWith('__Host-session='));
-    expect(sessionCookie).toMatch(/; Path=\/; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict$/);
+    expect(sessionCookie).toMatch(
+      /; Path=\/; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict$/,
+    );
     expect(sessionCookie).not.toMatch(/Domain=/i);
     expect(device.cookies.has('__Host-enroll')).toBe(false); // grant is opgeruimd
 
@@ -259,7 +272,9 @@ describe('eerste setup met een eenmalige code', () => {
     const device = new Device();
     const expired = await cliReopen(-1000);
     expect((await device.post('/api/auth/enroll/redeem', { code: expired })).status).toBe(403);
-    expect((await device.post('/api/auth/enroll/redeem', { code: generateEnrollCode() })).status).toBe(403);
+    expect(
+      (await device.post('/api/auth/enroll/redeem', { code: generateEnrollCode() })).status,
+    ).toBe(403);
     expect((await device.post('/api/auth/enroll/redeem', {})).status).toBe(400);
   });
 
@@ -312,7 +327,9 @@ describe('tweede toestel en registratie sluiten', () => {
 
   it('een ingelogd toestel kan zelf een extra passkey toevoegen, maar niet twee keer dezelfde', async () => {
     const { device, passkey } = await setupFirstDevice();
-    expect((await device.register(await SoftAuthenticator.create(), 'security key')).status).toBe(200);
+    expect((await device.register(await SoftAuthenticator.create(), 'security key')).status).toBe(
+      200,
+    );
     expect((await device.status()).passkeyCount).toBe(2);
     expect((await device.register(passkey)).status).toBe(409);
   });
@@ -339,7 +356,9 @@ describe('tweede toestel en registratie sluiten', () => {
 
     expect((await device.post('/api/auth/register/options')).status).toBe(403);
     expect((await device.post('/api/auth/enroll/code')).status).toBe(403);
-    expect((await new Device('203.0.113.3').post('/api/auth/enroll/redeem', { code: pending })).status).toBe(403);
+    expect(
+      (await new Device('203.0.113.3').post('/api/auth/enroll/redeem', { code: pending })).status,
+    ).toBe(403);
     // Inloggen en de data blijven gewoon werken.
     expect((await device.fetch('/api/exercises')).status).toBe(200);
   });
@@ -376,7 +395,9 @@ describe('tweede toestel en registratie sluiten', () => {
     expect((await rescue.status()).passkeyCount).toBe(3);
 
     // Dezelfde code nog eens gebruiken lukt niet.
-    expect((await new Device('203.0.113.5').post('/api/auth/enroll/redeem', { code })).status).toBe(403);
+    expect((await new Device('203.0.113.5').post('/api/auth/enroll/redeem', { code })).status).toBe(
+      403,
+    );
     expect((await rescue.post('/api/auth/registration/close')).status).toBe(200);
   });
 });
@@ -387,7 +408,9 @@ describe('inloggen en uitloggen', () => {
     const fresh = new Device('203.0.113.7');
     const res = await fresh.login(passkey);
     expect(res.status).toBe(200);
-    expect(fresh.setCookieLog.at(-1)).toMatch(/^__Host-session=.+; HttpOnly; Secure; SameSite=Strict$/);
+    expect(fresh.setCookieLog.at(-1)).toMatch(
+      /^__Host-session=.+; HttpOnly; Secure; SameSite=Strict$/,
+    );
     expect((await fresh.fetch('/api/exercises')).status).toBe(200);
 
     const row = await env.DB.prepare('SELECT counter, last_used_at FROM passkeys WHERE id = ?1')
@@ -404,7 +427,10 @@ describe('inloggen en uitloggen', () => {
 
     const res = await new Device('203.0.113.8').login(impostor);
     expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({ error: 'login_failed', message: 'Inloggen is niet gelukt.' });
+    expect(await res.json()).toEqual({
+      error: 'login_failed',
+      message: 'Inloggen is niet gelukt.',
+    });
   });
 
   it('een onbekende passkey komt er niet in, met dezelfde foutmelding', async () => {
@@ -448,7 +474,9 @@ describe('inloggen en uitloggen', () => {
       challenge: string;
       rpId: string;
     };
-    await env.DB.prepare(`UPDATE auth_challenges SET expires_at = '2020-01-01T00:00:00.000Z'`).run();
+    await env.DB.prepare(
+      `UPDATE auth_challenges SET expires_at = '2020-01-01T00:00:00.000Z'`,
+    ).run();
     const res = await device.post('/api/auth/login/verify', {
       response: await passkey.authenticate(options, ORIGIN),
     });
@@ -471,7 +499,9 @@ describe('inloggen en uitloggen', () => {
     expect(device.cookies.has('__Host-session')).toBe(false);
     expect((await device.fetch('/api/exercises')).status).toBe(401);
 
-    const res = await rawCall('/api/exercises', { headers: { Cookie: `__Host-session=${stolen}` } });
+    const res = await rawCall('/api/exercises', {
+      headers: { Cookie: `__Host-session=${stolen}` },
+    });
     expect(res.status).toBe(401);
   });
 
@@ -495,18 +525,28 @@ describe('inloggen en uitloggen', () => {
       .bind(soon)
       .run();
     await device.fetch('/api/exercises');
-    expect(device.setCookieLog.at(-1)).toMatch(/^__Host-session=.+Max-Age=31536000; HttpOnly; Secure; SameSite=Strict$/);
-    const row = await env.DB.prepare('SELECT expires_at FROM auth_sessions').first<{ expires_at: string }>();
-    expect(Date.parse(row?.expires_at ?? '')).toBeGreaterThan(Date.now() + 360 * 24 * 60 * 60 * 1000);
+    expect(device.setCookieLog.at(-1)).toMatch(
+      /^__Host-session=.+Max-Age=31536000; HttpOnly; Secure; SameSite=Strict$/,
+    );
+    const row = await env.DB.prepare('SELECT expires_at FROM auth_sessions').first<{
+      expires_at: string;
+    }>();
+    expect(Date.parse(row?.expires_at ?? '')).toBeGreaterThan(
+      Date.now() + 360 * 24 * 60 * 60 * 1000,
+    );
   });
 });
 
 describe('passkeys beheren', () => {
   it('de laatste passkey kan niet weg; een verwijderde passkey verliest haar sessies', async () => {
     const { device: phone } = await setupFirstDevice('gsm');
-    const list1 = (await (await phone.fetch('/api/auth/passkeys')).json()) as { passkeys: { id: string }[] };
+    const list1 = (await (await phone.fetch('/api/auth/passkeys')).json()) as {
+      passkeys: { id: string }[];
+    };
     const phoneKeyId = list1.passkeys[0]?.id as string;
-    expect((await phone.fetch(`/api/auth/passkeys/${phoneKeyId}`, { method: 'DELETE' })).status).toBe(409);
+    expect(
+      (await phone.fetch(`/api/auth/passkeys/${phoneKeyId}`, { method: 'DELETE' })).status,
+    ).toBe(409);
 
     const { code } = (await (await phone.post('/api/auth/enroll/code')).json()) as { code: string };
     const laptop = new Device('203.0.113.2');
@@ -514,10 +554,14 @@ describe('passkeys beheren', () => {
     await laptop.register(await SoftAuthenticator.create(), 'laptop');
 
     // De laptop verwijdert de passkey van de (verloren) gsm.
-    expect((await laptop.fetch(`/api/auth/passkeys/${phoneKeyId}`, { method: 'DELETE' })).status).toBe(200);
+    expect(
+      (await laptop.fetch(`/api/auth/passkeys/${phoneKeyId}`, { method: 'DELETE' })).status,
+    ).toBe(200);
     expect((await phone.fetch('/api/exercises')).status).toBe(401);
     expect((await laptop.fetch('/api/exercises')).status).toBe(200);
-    expect((await laptop.fetch('/api/auth/passkeys/bestaat-niet', { method: 'DELETE' })).status).toBe(409);
+    expect(
+      (await laptop.fetch('/api/auth/passkeys/bestaat-niet', { method: 'DELETE' })).status,
+    ).toBe(409);
   });
 });
 
@@ -538,14 +582,17 @@ describe('CSRF: Origin-controle op alle muterende endpoints', () => {
     ['PATCH', '/api/exercises/x'],
   ];
 
-  it.each(MUTATING)('%s %s zonder of met vreemde Origin → 403, ook met een geldige sessie', async (method, path) => {
-    const { device } = await setupFirstDevice();
-    for (const origin of [null, 'https://kwaadaardig.example', 'http://localhost:9999', 'null']) {
-      const res = await device.fetch(path, { method, body: '{}', origin });
-      expect(res.status, `${origin}`).toBe(403);
-      expect(await res.json()).toMatchObject({ error: 'bad_origin' });
-    }
-  });
+  it.each(MUTATING)(
+    '%s %s zonder of met vreemde Origin → 403, ook met een geldige sessie',
+    async (method, path) => {
+      const { device } = await setupFirstDevice();
+      for (const origin of [null, 'https://kwaadaardig.example', 'http://localhost:9999', 'null']) {
+        const res = await device.fetch(path, { method, body: '{}', origin });
+        expect(res.status, `${origin}`).toBe(403);
+        expect(await res.json()).toMatchObject({ error: 'bad_origin' });
+      }
+    },
+  );
 
   it('een geweigerd verzoek heeft niets veranderd', async () => {
     const { device } = await setupFirstDevice();
@@ -584,14 +631,18 @@ describe('rate-limit', () => {
     const code = await cliReopen();
     const attacker = new Device('198.51.100.2');
     for (let i = 0; i < 5; i++) {
-      expect((await attacker.post('/api/auth/enroll/redeem', { code: generateEnrollCode() })).status).toBe(403);
+      expect(
+        (await attacker.post('/api/auth/enroll/redeem', { code: generateEnrollCode() })).status,
+      ).toBe(403);
     }
     const blocked = await attacker.post('/api/auth/enroll/redeem', { code });
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers.get('Retry-After'))).toBeLessThanOrEqual(900);
 
     // De code is niet verbruikt door de geblokkeerde poging.
-    expect((await new Device('203.0.113.51').post('/api/auth/enroll/redeem', { code })).status).toBe(200);
+    expect(
+      (await new Device('203.0.113.51').post('/api/auth/enroll/redeem', { code })).status,
+    ).toBe(200);
   });
 
   it('code inwisselen: ook over alle IP-adressen samen begrensd (30 per 15 minuten)', async () => {

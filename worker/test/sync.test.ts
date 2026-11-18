@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { isCanonicalTimestamp, planAfterSync, type OutboxEntry } from '@fit/core';
+import { isCanonicalTimestamp, planAfterSync, syncedNow, type OutboxEntry } from '@fit/core';
 import {
   BENCH,
   benchTargets,
@@ -311,6 +311,34 @@ describe('sync: validatie', () => {
     expect(second.rejected).toEqual([]);
     expect(await storedSet('klok-lus')).toBeDefined();
     expect(await storedSet('fout-lus')).toBeUndefined();
+  });
+
+  it('toestel loopt 1 uur voor: na de eerste sync worden nieuwe writes niet meer geweigerd', async () => {
+    const localNow = () => Date.now() + 60 * 60 * 1000; // klok van het toestel
+    let offset = 0; // nog nooit gesynct
+
+    const before = await sync({
+      sets: [
+        setRow({ id: 'voor-sync', sessionId: S.id, updatedAt: syncedNow(localNow(), offset) }),
+      ],
+    });
+    expect(before.rejected.map((x) => x.reason)).toEqual(['clock']);
+
+    offset = planAfterSync({
+      queue: [],
+      sent: [],
+      outcome: before,
+      localRows: [],
+      clientNow: new Date(localNow()).toISOString(),
+    }).clockOffsetMs;
+    expect(Math.round(offset / 60_000)).toBe(-60);
+
+    const after = await sync({
+      sessions: [S],
+      sets: [setRow({ id: 'na-sync', sessionId: S.id, updatedAt: syncedNow(localNow(), offset) })],
+    });
+    expect(after.rejected).toEqual([]);
+    expect(await storedSet('na-sync')).toBeDefined();
   });
 
   it('een ongeldige rij met een foute klok krijgt reden "validation" (hersyncen helpt niet)', async () => {

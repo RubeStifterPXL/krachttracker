@@ -163,7 +163,15 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   geen eigen aanpassingen en brengt een verwijderde oefening niet terug.
 - Client-sync (2026-11-18): de afhandeling van een sync-antwoord is een pure functie
   `planAfterSync` in /core (core/src/sync-client.ts). /api/sync geeft `serverTime` mee;
-  "clock"-rijen krijgen die tijd als updated_at (en deleted_at bij een tombstone) en gaan
-  opnieuw in de wachtrij. "validation"-rijen gaan naar de foutenlijst en blijven daar tot
+  "clock"-rijen gaan gecorrigeerd opnieuw in de wachtrij (zie Klokverschil). "validation"-rijen gaan naar de foutenlijst en blijven daar tot
   de gebruiker ze zelf wegklikt. Bij fullResync gaan alle lokale rijen opnieuw in de
   wachtrij, behalve die in de foutenlijst.
+- Klokverschil (2026-11-18): de client bewaart clockOffset = serverTime − lokale tijd,
+  bijgewerkt na elke sync, en stempelt elke nieuwe updatedAt/deletedAt met
+  . Zo wordt een toestel dat voorloopt na de
+  eerste sync niet meer geweigerd. De correctie per "clock"-rij blijft als vangnet: die
+  rij krijgt min(oorspronkelijke tijd + offset, serverTime), dus nooit een latere tijd dan
+  nodig. LWW-afweging: met altijd serverTime zou een oude offline bewerking een nieuwere
+  bewerking op een ander toestel kunnen overschrijven. Met de echte tijd beslist LWW op
+  het werkelijke moment. Het plafond serverTime voorkomt dat een rij in de toekomst
+  terechtkomt en later elke bewerking blokkeert.
