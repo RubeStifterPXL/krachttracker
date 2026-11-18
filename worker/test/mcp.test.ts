@@ -413,3 +413,53 @@ describe('redirect-URI-allowlist: tweede controle bij /authorize', () => {
     expect(await res.text()).not.toMatch(/name="handle"/);
   });
 });
+
+describe('rate-limit op de OAuth-endpoints (beschermt het KV-schrijfquotum)', () => {
+  const registerFrom = (ip: string) =>
+    fetchWorker('/oauth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'CF-Connecting-IP': ip },
+      body: JSON.stringify({
+        client_name: 'Bot',
+        redirect_uris: [REDIRECT],
+        token_endpoint_auth_method: 'none',
+        grant_types: ['authorization_code'],
+        response_types: ['code'],
+      }),
+    });
+  const kvClients = async () => (await env.OAUTH_KV.list({ prefix: 'client:' })).keys.length;
+
+  it('registreren: 10 per uur per IP, daarna 429 zonder iets in KV te schrijven', async () => {
+    for (let i = 0; i < 10; i++) expect((await registerFrom('198.51.100.30')).status).toBe(201);
+    const before = await kvClients();
+    expect(before).toBeGreaterThanOrEqual(10);
+    const blocked = await registerFrom('198.51.100.30');
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(await kvClients()).toBe(before);
+    expect((await registerFrom('198.51.100.31')).status).toBe(201); // ander IP mag nog
+  });
+
+  it('registreren: ook over alle IP-adressen samen begrensd (30 per uur)', async () => {
+    for (let i = 0; i < 30; i++)
+      expect((await registerFrom(`198.51.100.${100 + i}`)).status).toBe(201);
+    expect((await registerFrom('198.51.100.250')).status).toBe(429);
+  });
+
+  it('token: 60 per 5 minuten per IP, daarna 429', async () => {
+    const tokenFrom = (ip: string) =>
+      fetchWorker('/oauth/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', 'CF-Connecting-IP': ip },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code: 'nep',
+          client_id: 'nep',
+        }),
+      });
+    for (let i = 0; i < 60; i++) expect((await tokenFrom('198.51.100.40')).status).not.toBe(429);
+    const blocked = await tokenFrom('198.51.100.40');
+    expect(blocked.status).toBe(429);
+    expect(await blocked.json()).toMatchObject({ error: 'temporarily_unavailable' });
+  });
+});

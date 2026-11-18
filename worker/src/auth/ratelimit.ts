@@ -22,6 +22,14 @@ export const LIMITS = {
   enroll: { bucket: 'enroll', limit: 5, windowSeconds: 15 * 60 },
   /** …en 30 per 15 minuten over alle IP's samen (roterende adressen). */
   enrollGlobal: { bucket: 'enroll-all', limit: 30, windowSeconds: 15 * 60 },
+  /**
+   * OAuth (fase 3b): elke registratie schrijft in KV (gratis plan: 1000 writes/dag).
+   * claude.ai registreert één keer per connector; 10 per uur per IP, 30 per uur in totaal.
+   */
+  oauthRegister: { bucket: 'oauth-register', limit: 10, windowSeconds: 60 * 60 },
+  oauthRegisterGlobal: { bucket: 'oauth-register-all', limit: 30, windowSeconds: 60 * 60 },
+  /** Token-endpoint (code inwisselen, refresh elk uur): 60 per 5 minuten per IP. */
+  oauthToken: { bucket: 'oauth-token', limit: 60, windowSeconds: 5 * 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
 /**

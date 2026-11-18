@@ -2,6 +2,7 @@ import { OAuthProvider, type OAuthProviderOptions } from '@cloudflare/workers-oa
 import { api } from './api';
 import { appConfig } from './config';
 import type { Env } from './env';
+import { clientIp, hitRateLimit, LIMITS, type RateLimitRule } from './auth/ratelimit';
 import { mcpHandler } from './mcp/server';
 import { handleAuthorize, SCOPES } from './oauth/authorize';
 import { isAllowedRedirect } from './oauth/redirects';
@@ -74,8 +75,42 @@ function providerFor(env: Env): OAuthProvider<Env> {
   return provider;
 }
 
+/**
+ * Rate-limit vóór de OAuth-provider: geweigerde verzoeken komen nooit aan KV
+ * (schrijfquotum van het gratis plan). Tellers in D1, zoals bij de login.
+ */
+async function oauthRateLimit(request: Request, env: Env): Promise<Response | null> {
+  const path = new URL(request.url).pathname;
+  if (request.method !== 'POST') return null;
+  const ip = clientIp(request);
+  const rules: [RateLimitRule, string][] =
+    path === '/oauth/register'
+      ? [
+          [LIMITS.oauthRegister, ip],
+          [LIMITS.oauthRegisterGlobal, 'all'],
+        ]
+      : path === '/oauth/token'
+        ? [[LIMITS.oauthToken, ip]]
+        : [];
+  for (const [rule, subject] of rules) {
+    const result = await hitRateLimit(env.DB, rule, subject, Date.now());
+    if (!result.allowed) {
+      return Response.json(
+        {
+          error: 'temporarily_unavailable',
+          error_description: 'Te veel verzoeken. Probeer het later opnieuw.',
+        },
+        { status: 429, headers: { 'Retry-After': String(result.retryAfterSeconds) } },
+      );
+    }
+  }
+  return null;
+}
+
 export default {
-  fetch(request, env, ctx): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
+    const limited = await oauthRateLimit(request, env);
+    if (limited) return limited;
     return providerFor(env).fetch(request, env, ctx);
   },
 
