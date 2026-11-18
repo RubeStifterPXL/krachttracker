@@ -19,7 +19,8 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
 ### Stack (alles gratis plan)
 - Frontend: PWA (React + Vite + TypeScript), te installeren op beginscherm, dark mode standaard.
 - Hosting: Cloudflare Pages (frontend) + Cloudflare Workers (API + MCP-server).
-- Database: Cloudflare D1 (SQLite). Back-up: wekelijkse cron-export (JSON) naar Cloudflare R2.
+- Database: Cloudflare D1 (SQLite). Back-up: wekelijkse cron-export (JSON) naar Workers KV
+  (BACKUP_KV, laatste 8 versies). GEEN R2 (zie Back-up 2026-11-18).
 - Offline-first: logs eerst in IndexedDB (bv. Dexie), sync-queue naar API zodra er verbinding is.
 - Auth app: passkey (WebAuthn), sessie 1 jaar geldig. Maar 1 account, registratie daarna dicht.
 - Auth MCP: OAuth (bv. @cloudflare/workers-oauth-provider), redirect URI
@@ -120,7 +121,7 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
 - Connector toegevoegd in claude.ai via Customize > Connectors, OAuth werkt, en Claude kan
   "wat is mijn doelgewicht voor bench volgende sessie?" en "ligt mijn cut op schema?"
   correct beantwoorden.
-- Wekelijkse back-up naar R2 draait (cron) en een restore is één keer getest.
+- Wekelijkse back-up naar KV (BACKUP_KV) draait (cron) en een restore is één keer echt getest.
 ## Aanvullende beslissingen (2026-11-14)
 - Afwijkend gewicht: progressie rekent met het ECHT gelogde gewicht; elke gewichtswijziging
   reset de misser-teller.
@@ -207,3 +208,13 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
 - OAuth- en /mcp-routes vallen buiten de Origin-middleware (verkeer tussen servers); een
   MCP-request zonder geldig OAuth-token = 401.
 - Lokaal testen van MCP met de MCP Inspector of een testclient; claude.ai pas na deploy.
+- Back-up (2026-11-18, beslissing Rube): GEEN R2 (vraagt een betaalmethode; de app moet
+  gegarandeerd gratis blijven, zonder kaart). Wekelijkse cron schrijft een volledige
+  JSON-export naar Workers KV (aparte namespace BACKUP_KV) en bewaart de laatste 8 versies.
+  Plus een restore-script dat één keer echt getest wordt. (KV gratis: 1 GB opslag,
+  1000 writes/dag, max. 25 MiB per waarde.)
+- Productie (2026-11-18): https://krachttracker.rubestifter.workers.dev
+  (APP_ORIGIN = die URL, RP_ID = krachttracker.rubestifter.workers.dev).
+- Tooling: alleen wrangler. Geen Cloudflare-MCP, geen andere CLI's of extra plugins.
+- Noodpad OAuth: `npm run revoke-oauth` (lokaal) / `npm run revoke-oauth -- --remote`
+  trekt ALLE OAuth-grants en -tokens in, tot de UI in fase 6 er is.

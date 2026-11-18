@@ -23,11 +23,15 @@
     },
   ],
 
-  // OAuth-provider (fase 3b). Lokale placeholder; echte namespace pas bij de deploy aanmaken
-  // (na bevestiging van Rube).
-  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "00000000000000000000000000000000" }],
-
-  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "fitnesstracker-backups" }],
+  // KV (gratis plan, geen betaalmethode nodig). Lokale placeholders; echte namespaces pas bij
+  // de deploy aanmaken (na bevestiging van Rube).
+  // - OAUTH_KV:  OAuth-provider (clients, grants, tokens; alleen gehasht).
+  // - BACKUP_KV: wekelijkse JSON-export, laatste 8 versies (fase 7). GEEN R2: dat vraagt een
+  //              betaalmethode, en de app moet gegarandeerd gratis blijven.
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "00000000000000000000000000000000" },
+    { "binding": "BACKUP_KV", "id": "11111111111111111111111111111111" },
+  ],
 
   // Wekelijkse back-up: maandag 03:00 UTC (= 04:00/05:00 Brussel).
   "triggers": { "crons": ["0 3 * * 1"] },

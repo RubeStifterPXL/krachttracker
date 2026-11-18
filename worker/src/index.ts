@@ -115,6 +115,6 @@ export default {
   },
 
   async scheduled(_controller, _env, _ctx): Promise<void> {
-    // Fase 7: wekelijkse JSON-export naar R2.
+    // Fase 7: wekelijkse JSON-export naar KV (BACKUP_KV), laatste 8 versies.
   },
 } satisfies ExportedHandler<Env>;

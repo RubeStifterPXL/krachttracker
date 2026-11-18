@@ -28,7 +28,7 @@ Elke fase eindigt met een testbaar resultaat (✅).
 - npm workspaces: `/core` (pure TS), `/worker`, `/web` (React + Vite + TS, PWA).
 - TypeScript 6.0 strict (typescript-eslint ondersteunt TS 7 nog niet), Vitest, ESLint,
   Prettier. Git init.
-- `wrangler.jsonc`: Worker met static assets, D1-binding, R2-binding, cron-trigger.
+- `wrangler.jsonc`: Worker met static assets, D1-binding, KV-bindings (OAUTH_KV, BACKUP_KV; R2 geschrapt 2026-11-18), cron-trigger.
 - Dev: de Worker draait via `@cloudflare/vite-plugin` binnen de Vite-devserver (één origin).
 - ✅ `npm test` en `npm run dev` draaien lokaal.
 
@@ -157,7 +157,7 @@ Commits staan op het noreply-adres `192422798+RubeStifterPXL@users.noreply.githu
 - Service worker bestaat nog niet; regels staan bij fase 4.
 
 ### ▶️ VOORBEREIDING fase 3b (nog NIETS aangemaakt in Cloudflare)
-Regel: Claude maakt niets aan in het Cloudflare-account (D1, R2, Worker, secrets, routes)
+Regel: Claude maakt niets aan in het Cloudflare-account (D1, KV, Worker, secrets, routes)
 zonder expliciete bevestiging per stap. Lokaal bouwen en testen mag wel.
 
 **Wat Rube zelf doet:**
@@ -195,10 +195,11 @@ zonder expliciete bevestiging per stap. Lokaal bouwen en testen mag wel.
      bevat nu ook `/mcp`, `/authorize`, `/oauth/*`, `/.well-known/*`.
 2. Account: `wrangler d1 create fitnesstracker` → echte `database_id` in
    `wrangler.jsonc`; migraties remote toepassen.
-3. Account: R2-bucket `fitnesstracker-backups` aanmaken (nodig voor de binding; de cron
-   zelf volgt in fase 7).
-4. Account: KV-namespace voor de OAuth-provider (als die dat vereist) aanmaken.
-5. `env.production.vars`: `APP_ORIGIN` = productie-URL, `RP_ID` = de hostnaam.
+3. Account: KV-namespace `OAUTH_KV` aanmaken (OAuth-provider).
+4. Account: KV-namespace `BACKUP_KV` aanmaken (back-ups, fase 7). GEEN R2 (beslissing
+   2026-11-18: R2 vraagt een betaalmethode).
+5. Productie-config: `APP_ORIGIN` = https://krachttracker.rubestifter.workers.dev,
+   `RP_ID` = krachttracker.rubestifter.workers.dev, Worker-naam `krachttracker`.
 6. `npm run build` + `wrangler deploy` (productie). Daarna `/api/health` en
    `/api/auth/status` controleren.
 7. Nooit: `.dev-session`/`dev:session` tegen productie (het script weigert `--remote`).
@@ -279,6 +280,14 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   en "ligt mijn cut op schema?".
 
 ## Fase 7 — Back-up, productie, oplevering
-- Wekelijkse cron: volledige JSON-export naar R2 (zelfde formaat als fase 5-export).
-- Restore-script, één keer echt getest op een lege D1.
+- Wekelijkse cron (maandag 03:00 UTC): volledige JSON-export (zelfde formaat als de
+  fase 5-export, alle tabellen incl. tombstones) naar Workers KV, namespace `BACKUP_KV`.
+  Sleutel per versie (bv. `backup:2026-11-23T03:00:00Z`); na het schrijven worden alle
+  versies behalve de laatste 8 gewist. GEEN R2 (vraagt een betaalmethode; beslissing
+  2026-11-18). Grootte bewaken: KV-waarde max. 25 MiB (ruim voldoende voor 1 gebruiker).
+- Restore-script `npm run restore -- [--remote] [versie]`: leest een versie uit
+  `BACKUP_KV` en zet ze terug via hetzelfde upsert-pad (last-write-wins). Daarna geeft
+  een onbekende cursor `fullResync: true` en pushen toestellen hun nieuwere rijen opnieuw.
+- Restore één keer ECHT getest op een lege D1 (lokaal én remote), met vergelijking van
+  het aantal rijen per tabel voor en na.
 - PWA installeren op gsm; "Done when"-checklist afwerken.
