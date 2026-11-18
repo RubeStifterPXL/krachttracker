@@ -195,3 +195,15 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
     alle poorten, dus nooit generieke namen.
   * Service worker (fase 4): alleen eigen scope; een nieuwe versie vervangt de oude altijd.
   * Een passkey is gebonden aan RP-ID localhost (niet aan de poort) en blijft geldig.
+- Productie-URL (2026-11-18): <naam>.<subdomein>.workers.dev, geen eigen domein.
+  RP-ID = die hostnaam. Een passkey is gebonden aan de RP-ID: RP-ID wijzigen (bv. later
+  een eigen domein of een andere workers.dev-naam) = ALLE passkeys opnieuw registreren
+  (via reopen-registration --remote).
+- MCP alleen lezend (2026-11-18): in de spike en in v1 heeft de MCP-server ALLEEN
+  leestools (historie, PR's, volume, gewicht, doelen). Geen schrijf- of delete-tools; de
+  MCP-handler heeft geen toegang tot het schrijfpad (runSync). Een test bewijst dat een
+  schrijfpoging via MCP onmogelijk is. Schrijftools (log_set, log_bodyweight, ...) pas na
+  een expliciete nieuwe beslissing.
+- OAuth- en /mcp-routes vallen buiten de Origin-middleware (verkeer tussen servers); een
+  MCP-request zonder geldig OAuth-token = 401.
+- Lokaal testen van MCP met de MCP Inspector of een testclient; claude.ai pas na deploy.

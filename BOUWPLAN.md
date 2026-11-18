@@ -167,9 +167,9 @@ zonder expliciete bevestiging per stap. Lokaal bouwen en testen mag wel.
 2. Per stap bevestigen wat Claude in het account aanmaakt (zie hieronder).
 3. Na de deploy: `npm run reopen-registration -- --remote` in de eigen terminal (de code
    verschijnt alleen daar), daarna op de productie-URL:
-   a. gsm: code gebruiken → passkey aanmaken;
-   b. op de gsm: Account → "Ander toestel toevoegen" → code;
-   c. laptop: die code gebruiken → passkey aanmaken;
+   a. laptop: code uit de terminal gebruiken → passkey aanmaken;
+   b. op de laptop: Account → "Ander toestel toevoegen" → code voor de gsm;
+   c. gsm: die code gebruiken → passkey aanmaken;
    d. Account → "Registratie sluiten" (pas met 2 passkeys).
    De lokale passkey (RP-ID `localhost`) werkt NIET in productie.
 4. In claude.ai: Customize > Connectors → connector met de productie-URL + `/mcp`
