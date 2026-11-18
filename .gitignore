@@ -9,3 +9,20 @@ dist/
 coverage/
 worker-configuration.d.ts
 .dev-session
+
+# Exports en back-ups (persoonlijke data): nooit in git.
+backups/
+backup/
+exports/
+export/
+*backup*.json
+*backup*.csv
+*export*.json
+*export*.csv
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+
+# Persoonlijke Claude-instellingen (launch.json mag wel).
+.claude/settings.local.json
