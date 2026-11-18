@@ -14,7 +14,7 @@ const run = (cmd, args) =>
 const created = run('node', ['worker/scripts/dev-session.mjs']);
 if (created.status !== 0) process.exit(created.status ?? 1);
 
-let status = 1;
+let status;
 try {
   const token = readFileSync(`${root}.dev-session`, 'utf8').trim();
   status =
