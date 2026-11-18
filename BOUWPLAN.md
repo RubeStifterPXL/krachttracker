@@ -176,9 +176,23 @@ zonder expliciete bevestiging per stap. Lokaal bouwen en testen mag wel.
    toevoegen en de OAuth-flow doorlopen (inloggen met de passkey op de authorize-pagina).
 
 **Wat Claude doet, elke stap pas na bevestiging (in deze volgorde):**
-1. Lokaal (geen account nodig): `@cloudflare/workers-oauth-provider` + `/mcp` met de
-   dummy-tool `ping`, authorize-pagina achter de passkey-sessie, tests (o.a. `/mcp`
-   zonder token → 401, met token zonder Origin-header → 200). Commit op `fase-3b-mcp`.
+1. ✅ (2026-11-18) Lokaal, op `fase-3b-mcp`:
+   - `@cloudflare/workers-oauth-provider@1.2.4` en `@modelcontextprotocol/sdk@1.32.2`.
+   - `worker/src/index.ts`: OAuthProvider (één per APP_ORIGIN), `/mcp` = resource,
+     `/oauth/register` (DCR, nodig voor claude.ai), `/oauth/token`, scope `mcp:read`.
+   - `worker/src/oauth/authorize.ts`: toestemmingspagina achter de passkey-sessie;
+     bounce voor SameSite=Strict; POST met Origin-controle; alles van de client escaped.
+   - `worker/src/mcp/server.ts`: stateless Streamable HTTP, alleen leestools `ping` en
+     `get_next_targets`, via `readOnlyDb` (weigert alles behalve één SELECT).
+   - Tests `worker/test/mcp.test.ts` (14): 401 zonder/met nep-token of met de
+     app-cookie, volledige OAuth-flow, `/mcp` zonder Origin-header, alleen leestools,
+     schrijfpoging faalt en de DB blijft gelijk, OAuth-token geeft geen toegang tot `/api`.
+   - Lokaal getest met een testclient (officiële MCP-SDK-client): `npm run mcp:smoke`
+     tegen `npm run dev` (tijdelijke dev-sessie, achteraf opgeruimd). Optioneel ook met de
+     MCP Inspector: `npx @modelcontextprotocol/inspector`, URL `http://localhost:5180/mcp`,
+     transport Streamable HTTP; de OAuth-stap vraagt in de browser je passkey-sessie.
+   - `wrangler.jsonc`: KV-binding `OAUTH_KV` met placeholder-id; `run_worker_first`
+     bevat nu ook `/mcp`, `/authorize`, `/oauth/*`, `/.well-known/*`.
 2. Account: `wrangler d1 create fitnesstracker` → echte `database_id` in
    `wrangler.jsonc`; migraties remote toepassen.
 3. Account: R2-bucket `fitnesstracker-backups` aanmaken (nodig voor de binding; de cron
