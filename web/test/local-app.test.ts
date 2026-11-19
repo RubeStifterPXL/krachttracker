@@ -30,48 +30,58 @@ function app(open: () => Promise<LocalDb>, fetchFn: typeof fetch) {
 }
 
 describe('lokale writes zijn onafhankelijk van sync en netwerk', () => {
-  it('sync hangt eindeloos → saveRows + stampNow binnen 100 ms, set staat na herladen in Dexie', async () => {
-    const dbName = name();
-    let fetchCalls = 0;
-    const a = app(
-      () => openLocalDb(dbName),
-      (() => {
-        fetchCalls++;
-        return never();
-      }) as typeof fetch,
-    );
-    a.startLoop();
-    a.trigger(); // een ronde die nooit eindigt
-    await new Promise((r) => setTimeout(r, 20));
-    expect(fetchCalls).toBe(1);
+  /**
+   * Deterministisch, zonder wandklok: de sync-ronde zit vast in een fetch (of body) die pas
+   * opengaat NADAT saveRows klaar is. Wacht saveRows op de sync, dan resolvet saveRows nooit
+   * en faalt de test op zijn time-out (alleen vangnet, geen gemeten grens).
+   */
+  for (const variant of ['fetch', 'body'] as const) {
+    it(`sync hangt (${variant}) → write klaar terwijl de sync nog openstaat, staat na herladen in Dexie`, { timeout: 2_000 }, async () => {
+      const dbName = name();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let fetchStarted = false;
+      let syncSettled = false;
+      const fetchFn = (async () => {
+        fetchStarted = true;
+        if (variant === 'fetch') {
+          await gate;
+          throw new TypeError('Failed to fetch');
+        }
+        return new Response(
+          new ReadableStream({
+            async pull(c) {
+              await gate;
+              c.error(new TypeError('network'));
+            },
+          }),
+          { status: 200 },
+        );
+      }) as typeof fetch;
+      const a = createLocalApp({
+        open: () => openLocalDb(dbName),
+        fetch: fetchFn,
+        nowMs: () => Date.parse('2026-11-19T09:00:00.000Z'),
+        setTimer: () => 0,
+        clearTimer: () => {},
+        onResult: () => (syncSettled = true),
+      });
+      a.startLoop();
+      a.trigger();
+      await a.getDb();
+      while (!fetchStarted) await new Promise((r) => setTimeout(r, 0));
 
-    const t0 = performance.now();
-    await a.stampNow();
-    await a.saveRows([bw('s1')]);
-    await a.saveRows([bw('s2')]);
-    expect(performance.now() - t0).toBeLessThan(100);
+      await a.stampNow();
+      await a.saveRows([bw('s1')]);
+      await a.saveRows([bw('s2')]);
+      expect(syncSettled).toBe(false); // de sync-ronde staat nog open
 
-    // "Herladen": een nieuwe verbinding met dezelfde database.
-    const reopened = await openLocalDb(dbName);
-    expect(await reopened.table('bodyweight').get('s2')).toBeTruthy();
-    expect((await readOutbox(reopened)).map((e) => e.row.id).sort()).toEqual(['s1', 's2']);
-  });
-
-  it('ook als het antwoord-lichaam (res.json) eindeloos hangt', async () => {
-    const dbName = name();
-    const a = app(
-      () => openLocalDb(dbName),
-      (async () =>
-        new Response(new ReadableStream({ start() {} }), { status: 200 })) as typeof fetch,
-    );
-    a.startLoop();
-    a.trigger();
-    await new Promise((r) => setTimeout(r, 20));
-    const t0 = performance.now();
-    await a.saveRows([bw('s1')]);
-    expect(performance.now() - t0).toBeLessThan(100);
-    expect(await (await openLocalDb(dbName)).table('bodyweight').get('s1')).toBeTruthy();
-  });
+      const reopened = await openLocalDb(dbName); // "herladen"
+      expect(await reopened.table('bodyweight').get('s2')).toBeTruthy();
+      expect((await readOutbox(reopened)).map((e) => e.row.id).sort()).toEqual(['s1', 's2']);
+      release();
+    });
+  }
 
   it('openen mislukt één keer → de volgende write probeert opnieuw en lukt', async () => {
     const dbName = name();
