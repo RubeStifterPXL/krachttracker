@@ -26,3 +26,19 @@ export function appConfig(env: { APP_ORIGIN?: string; RP_ID?: string }): AppConf
   }
   return { origin: url.origin, rpID };
 }
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Fail closed: een LOKALE config (APP_ORIGIN op localhost) mag alleen op een loopback-host
+ * antwoorden. Komt een verzoek binnen op bv. *.workers.dev terwijl de config lokaal is
+ * (verkeerd gedeployd, zonder --env production), dan antwoordt de app nergens op.
+ */
+export function hostAllowed(
+  env: { APP_ORIGIN?: string; RP_ID?: string },
+  requestUrl: string,
+): boolean {
+  const { origin } = appConfig(env);
+  if (!LOOPBACK.has(new URL(origin).hostname)) return true;
+  return LOOPBACK.has(new URL(requestUrl).hostname);
+}

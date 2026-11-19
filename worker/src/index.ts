@@ -1,6 +1,6 @@
 import { OAuthProvider, type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider';
 import { api } from './api';
-import { appConfig } from './config';
+import { appConfig, hostAllowed } from './config';
 import type { Env } from './env';
 import { clientIp, hitRateLimit, LIMITS, type RateLimitRule } from './auth/ratelimit';
 import { mcpHandler } from './mcp/server';
@@ -109,6 +109,13 @@ async function oauthRateLimit(request: Request, env: Env): Promise<Response | nu
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
+    // Allereerst: lokale config op een niet-lokale host = weigeren (fail closed).
+    if (!hostAllowed(env, request.url)) {
+      return Response.json(
+        { error: 'host_mismatch', message: 'Deze Worker is niet voor deze host geconfigureerd.' },
+        { status: 421 },
+      );
+    }
     const limited = await oauthRateLimit(request, env);
     if (limited) return limited;
     return providerFor(env).fetch(request, env, ctx);

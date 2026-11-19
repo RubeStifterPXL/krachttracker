@@ -1,7 +1,7 @@
 import { env, exports } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { generateEnrollCode, hashEnrollCode, sha256Hex } from '../src/auth/crypto';
-import { appConfig } from '../src/config';
+import { appConfig, hostAllowed } from '../src/config';
 import * as cli from '../scripts/enroll-code.mjs';
 import { SoftAuthenticator } from './authenticator';
 import { ORIGIN, rawCall, SESSION_COOKIE_HEADER } from './helpers';
@@ -714,7 +714,8 @@ describe('code: ongeldig na 5 foute pogingen in totaal', () => {
 });
 
 describe('RP-ID en origin komen uit config, niet uit het verzoek', () => {
-  const OTHER = 'http://andere-host.example';
+  // Loopback, maar NIET de origin uit config (http://localhost): config moet winnen.
+  const OTHER = 'http://127.0.0.1';
   const viaOtherHost = (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     headers.set('Origin', OTHER);
@@ -723,7 +724,7 @@ describe('RP-ID en origin komen uit config, niet uit het verzoek', () => {
 
   const cookieOf = (device: Device) => [...device.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
 
-  it('een andere host met zijn eigen Origin wordt geweigerd (CSRF volgt APP_ORIGIN)', async () => {
+  it('een andere loopback-host met zijn eigen Origin wordt geweigerd (CSRF volgt APP_ORIGIN)', async () => {
     const { device } = await setupFirstDevice();
     const res = await viaOtherHost('/api/sync', {
       method: 'POST',
@@ -734,7 +735,7 @@ describe('RP-ID en origin komen uit config, niet uit het verzoek', () => {
     expect(await res.json()).toMatchObject({ error: 'bad_origin' });
   });
 
-  it('WebAuthn-opties gebruiken RP_ID uit config, ook via een andere host', async () => {
+  it('WebAuthn-opties gebruiken RP_ID uit config, ook via een andere loopback-host', async () => {
     const { device } = await setupFirstDevice();
     const res = await exports.default.fetch(`${OTHER}/api/auth/register/options`, {
       method: 'POST',
@@ -780,4 +781,46 @@ describe('unieke cookienamen (cookies op localhost gelden voor alle poorten)', (
     await device.post('/api/auth/enroll/redeem', { code: await cliReopen() });
     expect(device.setCookieLog.some((l) => l.startsWith('__Host-kt_enroll='))).toBe(true);
   });
+});
+
+describe('fail closed: lokale config maar een niet-lokale host', () => {
+  it('hostAllowed: lokale config aanvaardt alleen loopback-hosts', () => {
+    const local = { APP_ORIGIN: 'http://localhost:5180', RP_ID: 'localhost' };
+    expect(hostAllowed(local, 'http://localhost:5180/api/health')).toBe(true);
+    expect(hostAllowed(local, 'http://127.0.0.1/api/health')).toBe(true);
+    expect(hostAllowed(local, 'http://[::1]:5180/')).toBe(true);
+    expect(hostAllowed(local, 'https://krachttracker.rubestifter.workers.dev/api/health')).toBe(
+      false,
+    );
+    expect(hostAllowed(local, 'https://fitnesstracker-lokaal.rubestifter.workers.dev/')).toBe(
+      false,
+    );
+    expect(hostAllowed(local, 'https://localhost.kwaadaardig.example/')).toBe(false);
+  });
+
+  it('productieconfig: de productiehost is toegestaan', () => {
+    const prod = {
+      APP_ORIGIN: 'https://krachttracker.rubestifter.workers.dev',
+      RP_ID: 'krachttracker.rubestifter.workers.dev',
+    };
+    expect(hostAllowed(prod, 'https://krachttracker.rubestifter.workers.dev/api/health')).toBe(
+      true,
+    );
+  });
+
+  it.each(['/api/health', '/api/auth/status', '/mcp', '/oauth/register', '/authorize', '/'])(
+    'lokale config op *.workers.dev: %s wordt geweigerd (421), nergens een antwoord van de app',
+    async (path) => {
+      const res = await exports.default.fetch(
+        `https://krachttracker.rubestifter.workers.dev${path}`,
+        {
+          method: path === '/oauth/register' ? 'POST' : 'GET',
+          headers: { Cookie: SESSION_COOKIE_HEADER, 'content-type': 'application/json' },
+          ...(path === '/oauth/register' ? { body: '{}' } : {}),
+        },
+      );
+      expect(res.status).toBe(421);
+      expect(await res.json()).toMatchObject({ error: 'host_mismatch' });
+    },
+  );
 });
