@@ -131,3 +131,18 @@ export async function getMeta(db: LocalDb): Promise<SyncMeta> {
 export async function setMeta(db: LocalDb, values: Partial<SyncMeta>): Promise<void> {
   await meta(db).bulkPut(Object.entries(values).map(([key, value]) => ({ key, value })));
 }
+
+/**
+ * Lopende training (alleen lokaal, niet gesynct): overleeft het sluiten van de app. Sets
+ * worden bij "Set klaar" meteen opgeslagen; "Training afronden" wist alleen deze markering.
+ */
+export async function getActiveSessionId(db: LocalDb): Promise<string | null> {
+  const row = await db
+    .table<{ key: string; value: string | null }, string>('meta')
+    .get('activeSessionId');
+  return row?.value ?? null;
+}
+
+export async function setActiveSessionId(db: LocalDb, id: string | null): Promise<void> {
+  await db.table('meta').put({ key: 'activeSessionId', value: id });
+}

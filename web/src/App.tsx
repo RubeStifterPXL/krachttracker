@@ -3,11 +3,12 @@ import { authApi, knownLoggedIn } from './auth/api';
 import { AccountScreen, LoginScreen } from './auth/AuthScreens';
 import { authView, type AuthStatus } from './auth/state';
 import { startSync, useSyncResult } from './data/app-data';
+import { Failures, LogScreen } from './log/LogScreen';
 import { TemplateEditor } from './templates/TemplateEditor';
 
 export function App() {
   const [status, setStatus] = useState<AuthStatus | 'offline' | null>(null);
-  const [page, setPage] = useState<'home' | 'account' | 'templates'>('home');
+  const [page, setPage] = useState<'home' | 'account' | 'templates' | 'log'>('home');
 
   const refresh = useCallback(
     () =>
@@ -53,6 +54,7 @@ export function App() {
     );
   }
 
+  if (page === 'log') return <LogScreen onBack={() => setPage('home')} />;
   if (page === 'templates') return <TemplateEditor onBack={() => setPage('home')} />;
 
   return (
@@ -68,6 +70,10 @@ export function App() {
         )}
       </header>
       <SyncStatus />
+      <Failures />
+      <button className="primary" onClick={() => setPage('log')}>
+        Training
+      </button>
       <button className="secondary" onClick={() => setPage('templates')}>
         Sjablonen
       </button>

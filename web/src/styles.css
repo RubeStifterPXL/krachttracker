@@ -229,3 +229,29 @@ button.link {
   gap: 8px;
   margin-top: 6px;
 }
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.slot.done {
+  flex-direction: row;
+}
+
+input.num {
+  text-align: center;
+  font-size: 1.2rem;
+  padding: 0 6px;
+}
+
+.stepper input.num {
+  width: 100%;
+}
+
+.stepper:has(input.num) {
+  grid-template-columns: 3ch 56px 1fr 56px;
+}

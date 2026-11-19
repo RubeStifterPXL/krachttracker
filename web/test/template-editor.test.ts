@@ -143,6 +143,8 @@ describe('stapgrootte in de editor (geldt in alle sjablonen)', () => {
   });
 
   it.each([0, 1.255, -1])('ongeldige stap %s wordt geweigerd', (incrementKg) => {
-    expect(setExerciseSets(bench, { setCount: 2, min: 6, max: 10, incrementKg }, NOW).ok).toBe(false);
+    expect(setExerciseSets(bench, { setCount: 2, min: 6, max: 10, incrementKg }, NOW).ok).toBe(
+      false,
+    );
   });
 });

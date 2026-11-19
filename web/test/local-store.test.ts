@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   allLocalEntries,
   dismissFailure,
+  getActiveSessionId,
+  setActiveSessionId,
   getMeta,
   listFailures,
   mergePulled,
@@ -120,5 +122,20 @@ describe('lokale opslag', () => {
     expect(await listFailures(db)).toHaveLength(1);
     await dismissFailure(db, entry);
     expect(await listFailures(db)).toEqual([]);
+  });
+});
+
+describe('lopende training', () => {
+  it('blijft bewaard na opnieuw openen tot ze afgerond wordt', async () => {
+    const name = `kt-active-${Date.now()}`;
+    const db = await openLocalDb(name);
+    expect(await getActiveSessionId(db)).toBeNull();
+    await setActiveSessionId(db, 'sess-1');
+    db.close();
+    const again = await openLocalDb(name);
+    expect(await getActiveSessionId(again)).toBe('sess-1');
+    await setActiveSessionId(again, null);
+    expect(await getActiveSessionId(again)).toBeNull();
+    expect(await getMeta(again)).toEqual({ cursor: 0, clockOffsetMs: 0 });
   });
 });
