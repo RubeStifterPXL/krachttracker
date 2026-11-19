@@ -219,6 +219,29 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   Claude kan `ping` aanroepen (2026-11-19, ook `list_exercises` en `get_next_targets`).
 
 ## Fase 4 — PWA: kracht loggen, offline-first
+Opgesplitst (beslissing Rube 2026-11-19); elke deelstap afgerond, getest, gemerged en (na
+bevestiging) gedeployd vóór de volgende:
+- **4a — minimaal bruikbaar:** één workout loggen vanuit een sjabloon, volledig offline.
+  Klaar als: Rube logt een workout op de gsm in vliegtuigmodus en die synct zodra er weer
+  verbinding is (getest op productie). Deelstappen (elk test-first, commit per stap):
+  1. Lokale opslag: `dexie@4.4.7` (IndexedDB) met dezelfde rijvormen als `/core/rows.ts`
+     (incl. `updatedAt`/`deletedAt`), plus outbox, foutenlijst, cursor en clockOffset.
+     Tests met `fake-indexeddb`.
+  2. Sync-motor: push uit de outbox + pull in één `/api/sync`, `planAfterSync` toepassen,
+     pull samenvoegen met `incomingWins`, `syncedNow` voor elke write; triggers: online,
+     app openen, na elke gelogde set, retry met backoff. Getest tegen de echte Worker.
+  3. Logscherm (één duim): sjabloondag kiezen → per oefening "S1 32 kg · 6–10" uit
+     `nextTargets` (lokaal, offline), invoer gewicht/reps/RIR(opt.)/notitie met grote +/–;
+     geen vorige reps. Zichtbare foutenlijst voor "validation"-rijen.
+  4. Service worker volgens de regels hieronder (precache app-shell, `/api/*` network-only,
+     nieuwe versie vervangt de oude), installeerbaar (manifest, iconen).
+  5. Deploy + test op de gsm in vliegtuigmodus.
+  OPEN VRAAG (vóór stap 3): waar komt het eerste sjabloon vandaan? Sjabloonbeheer is 4b.
+- **4b:** beheer van oefeningen en sjablonen (incl. toggle "zelfde range voor alle sets")
+  + startgewicht per oefening.
+- **4c:** historie per oefening met PR's en volume.
+
+Details:
 - Service worker (app-shell precache), Dexie + sync-queue (retry met backoff).
 - Service-worker-regels (2026-11-18):
   * Een nieuwe versie vervangt de oude altijd: `skipWaiting()` + `clients.claim()`, plus
