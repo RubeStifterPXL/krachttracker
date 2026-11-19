@@ -700,13 +700,13 @@ describe('MCP: oefeningen vinden zonder te raden', () => {
   it('list_exercises met filter op spiergroep en zoekterm', async () => {
     const token = await accessToken();
     const borst = (await call(token, 'list_exercises', { muscle: 'borst' })).data.exercises;
-    expect(borst.map((e: any) => e.name)).toContain('Cable fly');
+    expect(borst.map((e: any) => e.name)).toContain('Borstvlinders (kabel)');
     expect(
       borst.every((e: any) => [...e.primaryMuscles, ...e.secondaryMuscles].includes('borst')),
     ).toBe(true);
     const bench = (await call(token, 'list_exercises', { query: 'bench' })).data.exercises;
     expect(bench.map((e: any) => e.name).sort()).toEqual(
-      ['Bankdrukken (dumbbells)', 'Bankdrukken (stang)', 'Schuin bankdrukken (dumbbells)'].sort(),
+      ['Bankdrukken (halters)', 'Bankdrukken (stang)', 'Schuin bankdrukken (halters)'].sort(),
     );
   });
 

@@ -231,3 +231,7 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   draait LOKAAL, en een dry-run wordt een ECHTE deploy. Nooit extra vlaggen via `--`; altijd
   de vaste scripts: `npm run reopen-registration:remote`, `npm run revoke-oauth:remote`,
   `npm run deploy:dry-run` (bewaakt door web/test/deploy-config.test.ts).
+- Oefeningnamen (2026-11-19): alle 32 seed-oefeningen hebben een Nederlandse naam (migratie
+  0005, "halters" = dumbbells, "stang" = barbell). UUID's blijven; de oude (Engelse) namen en
+  Engelse vaktermen zijn aliassen (core/src/exercise-search.ts), dus "bench", "deadlift" of
+  "lat pulldown" blijven vindbaar. De migratie hernoemt alleen onaangeraakte seed-rijen.
