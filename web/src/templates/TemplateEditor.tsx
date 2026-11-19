@@ -1,4 +1,5 @@
 import {
+  formatDecimal,
   searchExercises,
   type ExerciseRow,
   type TemplateDayRow,
@@ -205,6 +206,7 @@ function ExerciseLine(props: {
   const [sets, setSets] = useState(exercise.setCount);
   const [min, setMin] = useState(exercise.defaultRange.min);
   const [max, setMax] = useState(exercise.defaultRange.max);
+  const [step, setStep] = useState(exercise.incrementKg);
   const [error, setError] = useState<string | null>(null);
   const others = daysUsing(exercise.id, allDays).filter((d) => d.id !== day.id);
 
@@ -215,6 +217,7 @@ function ExerciseLine(props: {
           <strong>{exercise.name}</strong>
           <div className="muted small">
             {exercise.setCount} sets · {exercise.defaultRange.min}–{exercise.defaultRange.max} reps
+            · stap {formatDecimal(exercise.incrementKg)} kg
           </div>
         </div>
         <button className="small" onClick={() => setEditing(!editing)}>
@@ -247,11 +250,16 @@ function ExerciseLine(props: {
           <Stepper label="Sets" value={sets} min={1} max={10} onChange={setSets} />
           <Stepper label="Min. reps" value={min} min={1} max={max} onChange={setMin} />
           <Stepper label="Max. reps" value={max} min={min} max={50} onChange={setMax} />
+          <StepChoice value={step} onChange={setStep} />
           <button
             className="primary"
             onClick={() =>
               void (async () => {
-                const r = setExerciseSets(exercise, { setCount: sets, min, max }, await stampNow());
+                const r = setExerciseSets(
+                  exercise,
+                  { setCount: sets, min, max, incrementKg: step },
+                  await stampNow(),
+                );
                 if (!r.ok) return setError(r.issues[0]?.message ?? 'Ongeldig.');
                 setError(null);
                 await saveRows([{ entity: 'exercises', row: r.row }]);
@@ -265,5 +273,30 @@ function ExerciseLine(props: {
         </div>
       )}
     </li>
+  );
+}
+
+const STEPS = [1, 1.25, 2, 2.5, 5];
+
+/** Stapgrootte voor de +/– op het logscherm én voor de progressie (verhogen/verlagen). */
+function StepChoice({ value, onChange }: { value: number; onChange: (kg: number) => void }) {
+  const options = STEPS.includes(value) ? STEPS : [...STEPS, value].sort((a, b) => a - b);
+  return (
+    <div role="radiogroup" aria-label="Stapgrootte">
+      <span className="muted small">Stapgrootte (+/– en progressie)</span>
+      <div className="choices">
+        {options.map((kg) => (
+          <button
+            key={kg}
+            role="radio"
+            aria-checked={kg === value}
+            className={kg === value ? 'primary small' : 'small'}
+            onClick={() => onChange(kg)}
+          >
+            {formatDecimal(kg)} kg
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

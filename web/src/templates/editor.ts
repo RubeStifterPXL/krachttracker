@@ -78,15 +78,16 @@ export function removeExercise(
   return { ...day, exerciseIds: day.exerciseIds.filter((id) => id !== exerciseId), updatedAt: now };
 }
 
-/** Sets + één rep-range voor alle sets van de oefening (geldt in ALLE sjablonen). */
+/** Sets, één rep-range en de stapgrootte van de oefening (gelden in ALLE sjablonen). */
 export function setExerciseSets(
   exercise: ExerciseRow,
-  input: { setCount: number; min: number; max: number },
+  input: { setCount: number; min: number; max: number; incrementKg?: number },
   now: string,
 ): { ok: true; row: ExerciseRow } | { ok: false; issues: readonly ValidationIssue[] } {
   const row: ExerciseRow = {
     ...exercise,
     setCount: input.setCount,
+    incrementKg: input.incrementKg ?? exercise.incrementKg,
     defaultRange: { min: input.min, max: input.max },
     sameRangeForAllSets: true,
     setRanges: {},

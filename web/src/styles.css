@@ -222,3 +222,10 @@ button.link {
   min-height: 52px;
   font-size: 1.4rem;
 }
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}

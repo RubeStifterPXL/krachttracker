@@ -130,3 +130,19 @@ describe('oefening verwijderen uit een dag', () => {
     expect(bench.deletedAt).toBeNull();
   });
 });
+
+describe('stapgrootte in de editor (geldt in alle sjablonen)', () => {
+  it('stapgrootte wordt mee opgeslagen', () => {
+    const r = setExerciseSets(bench, { setCount: 2, min: 6, max: 10, incrementKg: 1.25 }, NOW);
+    expect(r.ok && r.row.incrementKg).toBe(1.25);
+  });
+
+  it('zonder stapgrootte blijft de bestaande', () => {
+    const r = setExerciseSets(bench, { setCount: 2, min: 6, max: 10 }, NOW);
+    expect(r.ok && r.row.incrementKg).toBe(2.5);
+  });
+
+  it.each([0, 1.255, -1])('ongeldige stap %s wordt geweigerd', (incrementKg) => {
+    expect(setExerciseSets(bench, { setCount: 2, min: 6, max: 10, incrementKg }, NOW).ok).toBe(false);
+  });
+});
