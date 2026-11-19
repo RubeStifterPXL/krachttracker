@@ -1,6 +1,7 @@
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { readOnlyDb } from '../src/mcp/readonly-db';
+import { SEED_ALIAS_IDS } from '@fit/core';
 import { revokeAllOAuth } from '../scripts/oauth-revoke.mjs';
 import { getOAuthApi } from '@cloudflare/workers-oauth-provider';
 import { providerOptions } from '../src/index';
@@ -256,7 +257,7 @@ describe('MCP is ALLEEN LEZEND: schrijven is onmogelijk', () => {
     const token = await accessToken();
     const { result } = await mcpJson(token, 'tools/list');
     const tools = result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[];
-    expect(tools.map((t) => t.name).sort()).toEqual(['get_next_targets', 'ping']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['get_next_targets', 'list_exercises', 'ping']);
     for (const t of tools) expect(t.annotations?.readOnlyHint, t.name).toBe(true);
     expect(tools.map((t) => t.name).join(' ')).not.toMatch(/log|create|update|delete|set_|write/);
   });
@@ -675,5 +676,79 @@ describe('CSP van de toestemmingspagina laat de echte browser-flow toe', () => {
         expect(policy['script-src']).toContain(`'nonce-${nonce}'`);
       }
     }
+  });
+});
+
+describe('MCP: oefeningen vinden zonder te raden', () => {
+  const call = async (token: string, name: string, args: Record<string, unknown>) => {
+    const res = await mcpJson(token, 'tools/call', { name, arguments: args });
+    return { isError: res.result?.isError === true, data: JSON.parse(res.result.content[0].text) };
+  };
+
+  it('list_exercises: alle 32 seed-oefeningen met id, naam en spiergroepen', async () => {
+    const token = await accessToken();
+    const { data } = await call(token, 'list_exercises', {});
+    expect(data.exercises).toHaveLength(SEEDED_EXERCISES);
+    expect(data.exercises.find((e: any) => e.id === BENCH)).toMatchObject({
+      name: 'Bankdrukken (stang)',
+      primaryMuscles: ['borst'],
+      secondaryMuscles: ['triceps', 'schouders'],
+    });
+    expect(data.exercises.find((e: any) => e.id === BENCH).aliases).toContain('bench press');
+  });
+
+  it('list_exercises met filter op spiergroep en zoekterm', async () => {
+    const token = await accessToken();
+    const borst = (await call(token, 'list_exercises', { muscle: 'borst' })).data.exercises;
+    expect(borst.map((e: any) => e.name)).toContain('Cable fly');
+    expect(
+      borst.every((e: any) => [...e.primaryMuscles, ...e.secondaryMuscles].includes('borst')),
+    ).toBe(true);
+    const bench = (await call(token, 'list_exercises', { query: 'bench' })).data.exercises;
+    expect(bench.map((e: any) => e.name).sort()).toEqual(
+      ['Bankdrukken (dumbbells)', 'Bankdrukken (stang)', 'Schuin bankdrukken (dumbbells)'].sort(),
+    );
+  });
+
+  it.each(['bench', 'Bench Press', 'bankdrukken (stang)'])(
+    'get_next_targets("%s") → Bankdrukken (stang)',
+    async (q) => {
+      const token = await accessToken();
+      const { isError, data } = await call(token, 'get_next_targets', { exercise: q });
+      expect(isError).toBe(false);
+      expect(data.exercise.id).toBe(BENCH);
+      expect(data.targets).toHaveLength(2);
+    },
+  );
+
+  it('get_next_targets("Bankdrukken") → kandidaten, geen fout', async () => {
+    const token = await accessToken();
+    const { isError, data } = await call(token, 'get_next_targets', { exercise: 'Bankdrukken' });
+    expect(isError).toBe(false);
+    expect(data.ambiguous).toBe(true);
+    expect(data.candidates.map((c: any) => c.name)).toHaveLength(3);
+    expect(data.hint).toMatch(/list_exercises|id/);
+  });
+
+  it('get_next_targets("zumba") → fout met de verwijzing naar list_exercises', async () => {
+    const token = await accessToken();
+    const { isError, data } = await call(token, 'get_next_targets', { exercise: 'zumba' });
+    expect(isError).toBe(true);
+    expect(data.error).toMatch(/list_exercises/);
+  });
+
+  it('beschrijvingen zeggen: gebruik list_exercises als je de exacte naam niet kent', async () => {
+    const token = await accessToken();
+    const { result } = await mcpJson(token, 'tools/list');
+    const targets = result.tools.find((t: any) => t.name === 'get_next_targets');
+    expect(targets.description).toMatch(/gebruik list_exercises als je de exacte naam niet kent/i);
+    expect(targets.inputSchema.properties.exercise.description).toMatch(/list_exercises/);
+  });
+
+  it('elke alias hangt aan een echte seed-UUID uit de migratie', async () => {
+    const seed = env.TEST_MIGRATIONS.find((m) => m.name.includes('seed_exercises'));
+    const sql = (seed?.queries ?? []).join('\n');
+    for (const id of SEED_ALIAS_IDS) expect(sql, id).toContain(`'${id}'`);
+    expect(SEED_ALIAS_IDS.length).toBe(SEEDED_EXERCISES);
   });
 });

@@ -182,8 +182,11 @@ zonder expliciete bevestiging per stap. Lokaal bouwen en testen mag wel.
      `/oauth/register` (DCR, nodig voor claude.ai), `/oauth/token`, scope `mcp:read`.
    - `worker/src/oauth/authorize.ts`: toestemmingspagina achter de passkey-sessie;
      bounce voor SameSite=Strict; POST met Origin-controle; alles van de client escaped.
-   - `worker/src/mcp/server.ts`: stateless Streamable HTTP, alleen leestools `ping` en
-     `get_next_targets`, via `readOnlyDb` (weigert alles behalve één SELECT).
+   - `worker/src/mcp/server.ts`: stateless Streamable HTTP, alleen leestools `ping`,
+     `list_exercises` en `get_next_targets`, via `readOnlyDb` (weigert alles behalve één
+     SELECT). Zoeken op id, naam, deelstring of NL/EN-alias (`core/src/exercise-search.ts`,
+     aliassen aan de vaste seed-UUID's); meerdere treffers = kandidaten, geen fout
+     (2026-11-19, na de eerste test in claude.ai).
    - Tests `worker/test/mcp.test.ts` (14): 401 zonder/met nep-token of met de
      app-cookie, volledige OAuth-flow, `/mcp` zonder Origin-header, alleen leestools,
      schrijfpoging faalt en de DB blijft gelijk, OAuth-token geeft geen toegang tot `/api`.
