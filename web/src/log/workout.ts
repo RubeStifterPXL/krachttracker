@@ -1,4 +1,5 @@
 import {
+  isBodyweightExercise,
   nextTargets,
   parseRow,
   type ExerciseRow,
@@ -88,7 +89,8 @@ export function slotsFor(
       isWarmup: false,
       setNumber: t.setNumber,
       range: logged?.range ?? t.range,
-      defaultWeightKg: t.targetWeightKg,
+      // Lichaamsgewicht zonder doel: 0 = LG (geen extra gewicht) in plaats van leeg.
+      defaultWeightKg: t.targetWeightKg ?? (isBodyweightExercise(exercise.id) ? 0 : null),
       ...(logged ? { logged } : {}),
     });
   }

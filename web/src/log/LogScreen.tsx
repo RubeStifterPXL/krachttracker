@@ -1,5 +1,7 @@
 import {
   formatDecimal,
+  formatLoad,
+  isBodyweightExercise,
   parseDecimal,
   type ExerciseRow,
   type SessionRow,
@@ -194,13 +196,13 @@ function SlotRow(props: { slot: Slot; exercise: ExerciseRow; session: SessionRow
 
   const target = slot.isWarmup
     ? 'opwarmset'
-    : `${slot.defaultWeightKg === null ? '—' : `${formatDecimal(slot.defaultWeightKg)} kg`} · ${slot.range.min}–${slot.range.max}`;
+    : `${formatLoad(slot.defaultWeightKg, exercise.id)} · ${slot.range.min}–${slot.range.max}`;
 
   if (logged && !open) {
     return (
       <div className="row slot done">
         <span>
-          <strong>{slot.label}</strong> ✓ {formatDecimal(logged.weightKg)} kg × {logged.reps}
+          <strong>{slot.label}</strong> ✓ {formatLoad(logged.weightKg, exercise.id)} × {logged.reps}
         </span>
         <button className="small" onClick={() => setOpen(true)}>
           Wijzig
@@ -217,7 +219,7 @@ function SlotRow(props: { slot: Slot; exercise: ExerciseRow; session: SessionRow
         <span className="muted">{target}</span>
       </div>
       <div className="stepper">
-        <span className="muted small">kg</span>
+        <span className="muted small">{isBodyweightExercise(exercise.id) ? '+kg' : 'kg'}</span>
         <button
           className="small"
           aria-label={`${slot.label} gewicht min`}

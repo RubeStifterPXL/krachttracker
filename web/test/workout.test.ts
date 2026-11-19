@@ -208,3 +208,39 @@ describe('training starten', () => {
     });
   });
 });
+
+describe('lichaamsgewicht in het logscherm', () => {
+  const pullup: ExerciseRow = {
+    ...bench,
+    id: 'eac9230d-909b-44e4-ad1f-2b202c300553',
+    name: 'Pull-up',
+    setCount: 1,
+  };
+
+  it('zonder historie: gewicht staat op 0 (LG) in plaats van leeg', () => {
+    const slots = slotsFor(pullup, [], targetsForSession(pullup, [], [], 'now'), 0);
+    expect(slots.map((s) => [s.label, s.defaultWeightKg])).toEqual([['S1', 0]]);
+  });
+
+  it('andere oefeningen zonder historie blijven leeg', () => {
+    const slots = slotsFor(bench, [], targetsForSession(bench, [], [], 'now'), 0);
+    expect(slots.map((s) => s.defaultWeightKg)).toEqual([null, null]);
+  });
+
+  it('0 kg is een geldige set (geen extra gewicht)', () => {
+    const r = buildSet({
+      session: session('now', NOW),
+      exercise: pullup,
+      setNumber: 1,
+      isWarmup: false,
+      range: { min: 6, max: 10 },
+      weightKg: 0,
+      reps: 8,
+      rir: null,
+      note: null,
+      now: NOW,
+      newId,
+    });
+    expect(r.ok && r.entry.row.weightKg).toBe(0);
+  });
+});
