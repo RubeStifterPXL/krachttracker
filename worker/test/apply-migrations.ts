@@ -28,7 +28,7 @@ const AUTH = [
 
 const seed = env.TEST_MIGRATIONS.find((m) => m.name.includes('seed_exercises'));
 if (!seed) throw new Error('seed-migratie niet gevonden');
-const seedNames = env.TEST_MIGRATIONS.find((m) => m.name.includes('seed_names_nl'));
+const seedNames = env.TEST_MIGRATIONS.find((m) => m.name.includes('seed_names'));
 if (!seedNames) throw new Error('naamsmigratie niet gevonden');
 
 const sessionHash = await sha256Hex(TEST_SESSION_TOKEN);

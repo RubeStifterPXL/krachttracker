@@ -690,7 +690,7 @@ describe('MCP: oefeningen vinden zonder te raden', () => {
     const { data } = await call(token, 'list_exercises', {});
     expect(data.exercises).toHaveLength(SEEDED_EXERCISES);
     expect(data.exercises.find((e: any) => e.id === BENCH)).toMatchObject({
-      name: 'Bankdrukken (stang)',
+      name: 'Bench press (barbell)',
       primaryMuscles: ['borst'],
       secondaryMuscles: ['triceps', 'schouders'],
     });
@@ -700,18 +700,22 @@ describe('MCP: oefeningen vinden zonder te raden', () => {
   it('list_exercises met filter op spiergroep en zoekterm', async () => {
     const token = await accessToken();
     const borst = (await call(token, 'list_exercises', { muscle: 'borst' })).data.exercises;
-    expect(borst.map((e: any) => e.name)).toContain('Borstvlinders (kabel)');
+    expect(borst.map((e: any) => e.name)).toContain('Cable fly');
     expect(
       borst.every((e: any) => [...e.primaryMuscles, ...e.secondaryMuscles].includes('borst')),
     ).toBe(true);
     const bench = (await call(token, 'list_exercises', { query: 'bench' })).data.exercises;
     expect(bench.map((e: any) => e.name).sort()).toEqual(
-      ['Bankdrukken (halters)', 'Bankdrukken (stang)', 'Schuin bankdrukken (halters)'].sort(),
+      [
+        'Bench press (barbell)',
+        'Bench press (dumbbells)',
+        'Incline bench press (dumbbells)',
+      ].sort(),
     );
   });
 
   it.each(['bench', 'Bench Press', 'bankdrukken (stang)'])(
-    'get_next_targets("%s") → Bankdrukken (stang)',
+    'get_next_targets("%s") → Bench press (barbell)',
     async (q) => {
       const token = await accessToken();
       const { isError, data } = await call(token, 'get_next_targets', { exercise: q });

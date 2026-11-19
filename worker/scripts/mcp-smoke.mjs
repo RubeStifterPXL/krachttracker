@@ -113,7 +113,7 @@ try {
 
   const targets = await client.callTool({
     name: 'get_next_targets',
-    arguments: { exercise: 'Bankdrukken (stang)' },
+    arguments: { exercise: 'bench' },
   });
   const t = JSON.parse(targets.content[0].text);
   console.warn(

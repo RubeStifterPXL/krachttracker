@@ -64,7 +64,7 @@ describe('doelen, historie en PRs', () => {
   it('doelen met logscherm-regel, zonder vorige reps', async () => {
     await sync(history);
     const body = await getJson(`/api/exercises/${BENCH}/targets`);
-    expect(body.exercise).toEqual({ id: BENCH, name: 'Bankdrukken (stang)' });
+    expect(body.exercise).toEqual({ id: BENCH, name: 'Bench press (barbell)' });
     expect(body.targets).toEqual([
       expect.objectContaining({ setNumber: 1, targetWeightKg: 32.5, line: 'S1 32,5 kg · 6–10' }),
       expect.objectContaining({ setNumber: 2, targetWeightKg: 32.5, line: 'S2 32,5 kg · 6–10' }),

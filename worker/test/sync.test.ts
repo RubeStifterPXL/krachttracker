@@ -22,7 +22,7 @@ describe('sync: basis', () => {
     expect(r.cursor).toBe(2); // seed (1) + Nederlandse namen (2)
     expect(r.fullResync).toBe(false);
     expect(r.changes.exercises.find((e) => e.id === BENCH)).toMatchObject({
-      name: 'Bankdrukken (stang)',
+      name: 'Bench press (barbell)',
       incrementKg: 2.5,
       defaultRange: { min: 6, max: 10 },
       sameRangeForAllSets: true,
