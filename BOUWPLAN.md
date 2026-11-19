@@ -150,11 +150,11 @@ Repo: https://github.com/RubeStifterPXL/krachttracker (privé). Commits op het n
 **Werken met productie (details in CLAUDE.md):**
 - Deploy ALLEEN `npm run deploy` (check → open migraties = stop → productiebuild →
   configcontrole → `wrangler deploy --env production` → healthcheck). Eerst
-  `npm run deploy -- --dry-run`, dan bevestiging van Rube. Nooit `wrangler deploy` zonder
+  `npm run deploy:dry-run`, dan bevestiging van Rube. Nooit `wrangler deploy` zonder
   `--env production`. Nieuwe migratie: `npm run db:migrate:remote` (na bevestiging).
 - Niets aanmaken in Cloudflare zonder bevestiging per stap.
-- Noodpaden: `npm run reopen-registration -- --remote` (passkey-herstel, code alleen in de
-  eigen terminal) en `npm run revoke-oauth -- --remote` (alle connector-toegangen weg).
+- Noodpaden: `npm run reopen-registration:remote` (passkey-herstel, code alleen in de
+  eigen terminal) en `npm run revoke-oauth:remote` (alle connector-toegangen weg).
 - Lokaal: `npm run dev` op http://localhost:5180 (luistert op `::1`; curl via
   `http://[::1]:5180`), `npm run test:api` (Postman), `npm run mcp:smoke` (MCP-testclient).
 
@@ -205,7 +205,7 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   `/mcp` zonder token 401 geeft en met een geldig token werkt zonder Origin-header.
 - Eerste deploy naar Cloudflare (`wrangler login` doe jij zelf).
 - Passkeys zijn gebonden aan de RP-ID: de lokale passkey (RP-ID `localhost`) werkt niet
-  in productie. Eerste setup in productie = `npm run reopen-registration -- --remote` op
+  in productie. Eerste setup in productie = `npm run reopen-registration:remote` op
   de remote D1, daarna 2 passkeys registreren (gsm + laptop) vóór de registratie sluit.
 - RP-ID en origin komen uit config, niet hardcoded: `APP_ORIGIN` en `RP_ID` in
   `worker/wrangler.jsonc` (lokaal) en `env.production.vars` (productie).
@@ -255,7 +255,7 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   (client, sinds, laatst gebruikt) via `OAUTH_PROVIDER.listUserGrants('rube')`, knop
   "Intrekken" via `revokeGrant` (trekt ook de tokens in). Let op: een passkey verwijderen
   trekt OAuth-grants NIET in; "Alles intrekken" hoort er dus ook bij.
-- **NOODPAD tot deze UI er is (2026-11-18):** `npm run revoke-oauth -- --remote`
+- **NOODPAD tot deze UI er is (2026-11-18):** `npm run revoke-oauth:remote`
   (productie) of `npm run revoke-oauth` (lokaal). Wist ALLE OAuth-grants en access tokens
   in `OAUTH_KV` via wrangler; clients blijven; toont alleen aantallen. Daarna vraagt
   claude.ai opnieuw toestemming (met je passkey). Kern in `worker/scripts/oauth-revoke.mjs`,

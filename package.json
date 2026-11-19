@@ -22,11 +22,14 @@
     "db:migrate:local": "npm run db:migrate:local -w worker",
     "db:migrate:remote": "npm run db:migrate:remote -w worker",
     "deploy": "node scripts/deploy.mjs",
+    "deploy:dry-run": "node scripts/deploy.mjs --dry-run",
     "test:api": "node postman/run.mjs",
     "reopen-registration": "node worker/scripts/reopen-registration.mjs",
+    "reopen-registration:remote": "node worker/scripts/reopen-registration.mjs --remote",
     "dev:session": "node worker/scripts/dev-session.mjs",
     "mcp:smoke": "node worker/scripts/mcp-smoke.mjs",
-    "revoke-oauth": "node worker/scripts/revoke-oauth.mjs"
+    "revoke-oauth": "node worker/scripts/revoke-oauth.mjs",
+    "revoke-oauth:remote": "node worker/scripts/revoke-oauth.mjs --remote"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

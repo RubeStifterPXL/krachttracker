@@ -216,7 +216,7 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
 - Productie (2026-11-18): https://krachttracker.rubestifter.workers.dev
   (APP_ORIGIN = die URL, RP_ID = krachttracker.rubestifter.workers.dev).
 - Tooling: alleen wrangler. Geen Cloudflare-MCP, geen andere CLI's of extra plugins.
-- Noodpad OAuth: `npm run revoke-oauth` (lokaal) / `npm run revoke-oauth -- --remote`
+- Noodpad OAuth: `npm run revoke-oauth` (lokaal) / `npm run revoke-oauth:remote`
   trekt ALLE OAuth-grants en -tokens in, tot de UI in fase 6 er is.
 - Deploy (2026-11-18): ALLEEN via `npm run deploy` (scripts/deploy.mjs: check, open
   migraties = stop, productiebuild, configcontrole, `wrangler deploy --env production`,
@@ -226,3 +226,8 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   web/test/deploy-config.test.ts). Remote scripts (migraties, reopen-registration,
   revoke-oauth) gaan altijd via `--env production`. Een lokale config die op een
   niet-lokale host antwoordt, weigert alles met 421 (config.ts hostAllowed).
+- PowerShell (2026-11-19): Windows PowerShell 5.1 slikt `--` in. Een `--remote` achter
+  `npm run <script> --` komt dan bij npm terecht in plaats van bij het script: het script
+  draait LOKAAL, en een dry-run wordt een ECHTE deploy. Nooit extra vlaggen via `--`; altijd
+  de vaste scripts: `npm run reopen-registration:remote`, `npm run revoke-oauth:remote`,
+  `npm run deploy:dry-run` (bewaakt door web/test/deploy-config.test.ts).

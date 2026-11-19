@@ -76,3 +76,31 @@ describe('deploy-config: productie-ID’s alleen in env.production', () => {
     expect(src).toMatch(/'deploy',[^\]]*'--env', 'production'/);
   });
 });
+
+describe('PowerShell-veilige scripts (PowerShell 5.1 slikt "--" in: dan draait alles lokaal)', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+
+  it('vaste scripts voor productie en dry-run, zonder "--" op de commandoregel', () => {
+    expect(pkg.scripts['reopen-registration:remote']).toBe(
+      'node worker/scripts/reopen-registration.mjs --remote',
+    );
+    expect(pkg.scripts['revoke-oauth:remote']).toBe(
+      'node worker/scripts/revoke-oauth.mjs --remote',
+    );
+    expect(pkg.scripts['deploy:dry-run']).toBe('node scripts/deploy.mjs --dry-run');
+  });
+
+  it('docs en scriptcommentaren raden nergens "npm run x -- --remote/--dry-run" aan', () => {
+    for (const file of [
+      'CLAUDE.md',
+      'BOUWPLAN.md',
+      'README.md',
+      'scripts/deploy.mjs',
+      'worker/scripts/reopen-registration.mjs',
+      'worker/scripts/revoke-oauth.mjs',
+    ]) {
+      const text = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+      expect(text, file).not.toMatch(/npm run [\w:-]+ -- --(remote|dry-run)/);
+    }
+  });
+});
