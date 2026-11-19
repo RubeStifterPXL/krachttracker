@@ -543,7 +543,8 @@ describe('noodpad: alle OAuth-toegangen intrekken (npm run revoke-oauth)', () =>
 function browserFormOrigin(referrerPolicy: string | null, pageUrl: string, targetUrl: string) {
   const page = new URL(pageUrl);
   const target = new URL(targetUrl);
-  const policy = (referrerPolicy ?? 'strict-origin-when-cross-origin').split(',').pop()!.trim();
+  const policy =
+    (referrerPolicy ?? '').split(',').pop()?.trim() || 'strict-origin-when-cross-origin';
   const downgrade = page.protocol === 'https:' && target.protocol === 'http:';
   switch (policy) {
     case 'no-referrer':
