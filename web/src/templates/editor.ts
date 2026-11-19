@@ -1,0 +1,88 @@
+import {
+  validateExerciseConfig,
+  type ExerciseRow,
+  type OutboxEntry,
+  type TemplateDayRow,
+  type TemplateRow,
+  type ValidationIssue,
+} from '@fit/core';
+
+/**
+ * Minimale sjablooneditor (fase 4a). Puur: geeft de rijen terug die de UI via writeRows
+ * opslaat. Bewust NIET (4b): herschikken, verwijderen, range per set, startgewicht, kopiëren.
+ *
+ * Sets en rep-range horen bij de OEFENING en gelden dus in alle sjablonen (CLAUDE.md).
+ */
+export const DEFAULT_TEMPLATE_NAME = 'Mijn schema';
+
+const live = <T extends { deletedAt: string | null }>(rows: readonly T[]) =>
+  rows.filter((r) => r.deletedAt === null);
+
+export function createDay(input: {
+  templates: readonly TemplateRow[];
+  days: readonly TemplateDayRow[];
+  name: string;
+  now: string;
+  newId: () => string;
+}): { ok: true; entries: OutboxEntry[] } | { ok: false; message: string } {
+  const name = input.name.trim();
+  if (!name) return { ok: false, message: 'Geef de dag een naam.' };
+  if (name.length > 100) return { ok: false, message: 'Naam is te lang (max. 100 tekens).' };
+
+  const entries: OutboxEntry[] = [];
+  let template = live(input.templates)[0];
+  if (!template) {
+    template = {
+      id: input.newId(),
+      name: DEFAULT_TEMPLATE_NAME,
+      updatedAt: input.now,
+      deletedAt: null,
+    };
+    entries.push({ entity: 'templates', row: template });
+  }
+  const position = live(input.days).filter((d) => d.templateId === template.id).length;
+  const day: TemplateDayRow = {
+    id: input.newId(),
+    templateId: template.id,
+    name,
+    position,
+    exerciseIds: [],
+    updatedAt: input.now,
+    deletedAt: null,
+  };
+  entries.push({ entity: 'templateDays', row: day });
+  return { ok: true, entries };
+}
+
+/** Achteraan toevoegen; null als de oefening al op deze dag staat (max. 1x per sessie). */
+export function addExercise(
+  day: TemplateDayRow,
+  exerciseId: string,
+  now: string,
+): TemplateDayRow | null {
+  if (day.exerciseIds.includes(exerciseId)) return null;
+  return { ...day, exerciseIds: [...day.exerciseIds, exerciseId], updatedAt: now };
+}
+
+/** Sets + één rep-range voor alle sets van de oefening (geldt in ALLE sjablonen). */
+export function setExerciseSets(
+  exercise: ExerciseRow,
+  input: { setCount: number; min: number; max: number },
+  now: string,
+): { ok: true; row: ExerciseRow } | { ok: false; issues: readonly ValidationIssue[] } {
+  const row: ExerciseRow = {
+    ...exercise,
+    setCount: input.setCount,
+    defaultRange: { min: input.min, max: input.max },
+    sameRangeForAllSets: true,
+    setRanges: {},
+    updatedAt: now,
+  };
+  const check = validateExerciseConfig(row);
+  return check.ok ? { ok: true, row } : { ok: false, issues: check.issues };
+}
+
+/** Levende sjabloondagen waarin de oefening staat (voor de waarschuwing in de editor). */
+export function daysUsing(exerciseId: string, days: readonly TemplateDayRow[]): TemplateDayRow[] {
+  return live(days).filter((d) => d.exerciseIds.includes(exerciseId));
+}
