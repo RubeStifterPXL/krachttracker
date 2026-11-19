@@ -4,7 +4,7 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 
 // De Worker draait via de Cloudflare-plugin binnen de Vite-devserver:
 // PWA en /api delen dus ook lokaal dezelfde origin (nodig voor de sessiecookie).
-// Lokale D1/R2-data staat in /.wrangler/state, dezelfde map als `npm run db:migrate:local`.
+// Lokale D1/KV-data staat in /.wrangler/state, dezelfde map als `npm run db:migrate:local`.
 //
 // Eigen, vaste poort (nooit 5173): andere localhost-projecten blijven ongestoord, en
 // strictPort zorgt dat Vite nooit stilletjes naar een andere poort (= andere origin) springt.

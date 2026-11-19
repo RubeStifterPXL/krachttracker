@@ -28,7 +28,7 @@ Elke fase eindigt met een testbaar resultaat (✅).
 - npm workspaces: `/core` (pure TS), `/worker`, `/web` (React + Vite + TS, PWA).
 - TypeScript 6.0 strict (typescript-eslint ondersteunt TS 7 nog niet), Vitest, ESLint,
   Prettier. Git init.
-- `wrangler.jsonc`: Worker met static assets, D1-binding, R2-binding, cron-trigger.
+- `wrangler.jsonc`: Worker met static assets, D1-binding, KV-bindings (OAUTH_KV, BACKUP_KV; R2 geschrapt 2026-11-18), cron-trigger.
 - Dev: de Worker draait via `@cloudflare/vite-plugin` binnen de Vite-devserver (één origin).
 - ✅ `npm test` en `npm run dev` draaien lokaal.
 
@@ -131,68 +131,68 @@ Elke fase eindigt met een testbaar resultaat (✅).
   Registratie sluiten met ≥ 2 passkeys en het noodpad zijn automatisch getest; met echte
   passkeys op gsm + laptop gebeurt dat in productie (fase 3b).
 
-### ✅ OVERDRACHT — stand na fase 3 (2026-11-18)
-Gemerged naar `main` en gepusht naar de private repo
-https://github.com/RubeStifterPXL/krachttracker (branches `main` en `fase-3-auth`).
-Commits staan op het noreply-adres `192422798+RubeStifterPXL@users.noreply.github.com`
-(`git config user.email` lokaal voor deze repo). `npm run check`: 249 tests groen;
-`npm run test:api` (Postman) 2× na elkaar groen: 24 requests, 71 assertions.
+### ✅ OVERDRACHT — stand na fase 3b (2026-11-19)
+**Productie draait:** https://krachttracker.rubestifter.workers.dev, Worker-versie
+`7b1cafbd-76b5-4fae-927b-bce6175d6f6d` (= `main` na de merge van `fase-3b-mcp`).
+Repo: https://github.com/RubeStifterPXL/krachttracker (privé). Commits op het noreply-adres
+`192422798+RubeStifterPXL@users.noreply.github.com` (`git config user.email` lokaal).
+`npm run check`: 329 tests groen.
 
-**Wat er in fase 3 bijkwam (details in CLAUDE.md):**
-- Passkey-auth: `worker/src/auth/` (sessies, codes, grants, rate-limit in D1),
-  migraties `0003_auth.sql` en `0004_enroll_failures.sql`.
-- Registreren kan alleen met een sessie of een eenmalige code (ook bij de eerste setup).
-- Codes: 125 bits; na 5 foute pogingen in totaal vervallen alle openstaande codes.
-- CSRF: Origin-controle op alle muterende `/api`-routes; RP-ID en origin uit config
-  (`APP_ORIGIN`, `RP_ID`, `worker/src/config.ts`, fail closed).
-- Client-sync in `/core`: `planAfterSync` (clock-correctie, zichtbare foutenlijst,
-  fullResync) en `syncedNow` (klokverschil); `/api/sync` geeft `serverTime`.
-- Login-UI in `web/src/auth/` (pure logica in `state.ts`, getest in vitest-project `web`).
-- Isolatie lokaal: poort 5180 (strictPort), cookies `__Host-kt_session`/`__Host-kt_enroll`.
-- Postman: `npm run test:api` = `postman/run.mjs` (tijdelijke dev-sessie, token via
-  `--env-var`, achteraf opgeruimd). Pas `postman/generate-collection.mjs` aan, niet de JSON.
+**In productie (Cloudflare, gratis plan, alleen via wrangler):**
+- D1 `fitnesstracker` (WEUR), migraties 0001–0004. KV `OAUTH_KV` en `BACKUP_KV`.
+  GEEN R2. Echte ID's staan uitsluitend in `env.production` van `worker/wrangler.jsonc`.
+- 2 passkeys (Google Wachtwoordmanager, gesynct naar gsm; Windows Hello op laptop);
+  registratie gesloten. Nog geen gelogde sets: doelen zijn leeg (`no-history`).
+- Connector in claude.ai werkt (OAuth met passkey-toestemming, scope `mcp:read`).
+  Getest: `ping` (32 oefeningen); `get_next_targets("bench")` → Bankdrukken (stang);
+  `get_next_targets("Bankdrukken")` → 3 kandidaten.
+
+**Werken met productie (details in CLAUDE.md):**
+- Deploy ALLEEN `npm run deploy` (check → open migraties = stop → productiebuild →
+  configcontrole → `wrangler deploy --env production` → healthcheck). Eerst
+  `npm run deploy -- --dry-run`, dan bevestiging van Rube. Nooit `wrangler deploy` zonder
+  `--env production`. Nieuwe migratie: `npm run db:migrate:remote` (na bevestiging).
+- Niets aanmaken in Cloudflare zonder bevestiging per stap.
+- Noodpaden: `npm run reopen-registration -- --remote` (passkey-herstel, code alleen in de
+  eigen terminal) en `npm run revoke-oauth -- --remote` (alle connector-toegangen weg).
+- Lokaal: `npm run dev` op http://localhost:5180 (luistert op `::1`; curl via
+  `http://[::1]:5180`), `npm run test:api` (Postman), `npm run mcp:smoke` (MCP-testclient).
+
+**Wat in fase 3 en 3b gebouwd is (zie ook CLAUDE.md):**
+- Passkey-auth (`worker/src/auth/`): registreren alleen met sessie of eenmalige code;
+  codes 125 bits, na 5 foute pogingen in totaal vervallen ze; rate-limits in D1;
+  Origin-controle op muterende `/api`-routes; RP-ID/origin uit config (fail closed);
+  cookies `__Host-kt_session`/`__Host-kt_enroll`. "Annuleren / naar inloggen" op het
+  registratiescherm (`POST /api/auth/enroll/cancel`).
+- Client-sync-logica in `/core` (`planAfterSync`, `syncedNow`), nog niet gekoppeld aan
+  IndexedDB. Login-UI in `web/src/auth/`.
+- OAuth + MCP (`worker/src/index.ts`, `worker/src/oauth/`, `worker/src/mcp/`):
+  redirect-allowlist (productie alleen de claude.ai-callback), rate-limit op
+  `/oauth/register` en `/oauth/token`, toestemmingspagina met Referrer-Policy
+  `same-origin`, CSP `form-action` met het redirect-doel en een nonce op elk script.
+  MCP alleen lezend (`readOnlyDb`): `ping`, `list_exercises`, `get_next_targets`
+  (zoeken op id, naam, deelstring of NL/EN-alias; meerdere treffers = kandidaten).
+- Lessen uit productie (2026-11-19): de eerste toestemming faalde door
+  `Referrer-Policy: no-referrer` (browser stuurt dan `Origin: null`) en daarna door
+  `form-action 'self'` (Chrome controleert ook de redirect). Regressietests bootsen nu de
+  echte browser-flow na; bij elke UI-flow ook in een echte browser controleren.
 
 **Open punten die naar later schuiven:**
-- Client-sync is nog niet gekoppeld aan IndexedDB (fase 4).
-- Service worker bestaat nog niet; regels staan bij fase 4.
+- Fase 4: client-sync koppelen aan IndexedDB (Dexie), service worker (regels hieronder).
+- Fase 6: connector-toegangen tonen + intrekken in Account; meer leestools.
+- Fase 7: wekelijkse back-up naar `BACKUP_KV` + restore (de cron-trigger staat al, de
+  handler is nog leeg).
 
-### ▶️ VOORBEREIDING fase 3b (nog NIETS aangemaakt in Cloudflare)
-Regel: Claude maakt niets aan in het Cloudflare-account (D1, R2, Worker, secrets, routes)
-zonder expliciete bevestiging per stap. Lokaal bouwen en testen mag wel.
-
-**Wat Rube zelf doet:**
-1. `npx wrangler login` (vanuit `worker/`), daarna `npx wrangler whoami` en de
-   account-naam + `*.workers.dev`-subdomein aan Claude doorgeven. Dat bepaalt de
-   productie-URL, bv. `https://fitnesstracker.<subdomein>.workers.dev`.
-2. Per stap bevestigen wat Claude in het account aanmaakt (zie hieronder).
-3. Na de deploy: `npm run reopen-registration -- --remote` in de eigen terminal (de code
-   verschijnt alleen daar), daarna op de productie-URL:
-   a. gsm: code gebruiken → passkey aanmaken;
-   b. op de gsm: Account → "Ander toestel toevoegen" → code;
-   c. laptop: die code gebruiken → passkey aanmaken;
-   d. Account → "Registratie sluiten" (pas met 2 passkeys).
-   De lokale passkey (RP-ID `localhost`) werkt NIET in productie.
-4. In claude.ai: Customize > Connectors → connector met de productie-URL + `/mcp`
-   toevoegen en de OAuth-flow doorlopen (inloggen met de passkey op de authorize-pagina).
-
-**Wat Claude doet, elke stap pas na bevestiging (in deze volgorde):**
-1. Lokaal (geen account nodig): `@cloudflare/workers-oauth-provider` + `/mcp` met de
-   dummy-tool `ping`, authorize-pagina achter de passkey-sessie, tests (o.a. `/mcp`
-   zonder token → 401, met token zonder Origin-header → 200). Commit op `fase-3b-mcp`.
-2. Account: `wrangler d1 create fitnesstracker` → echte `database_id` in
-   `wrangler.jsonc`; migraties remote toepassen.
-3. Account: R2-bucket `fitnesstracker-backups` aanmaken (nodig voor de binding; de cron
-   zelf volgt in fase 7).
-4. Account: KV-namespace voor de OAuth-provider (als die dat vereist) aanmaken.
-5. `env.production.vars`: `APP_ORIGIN` = productie-URL, `RP_ID` = de hostnaam.
-6. `npm run build` + `wrangler deploy` (productie). Daarna `/api/health` en
-   `/api/auth/status` controleren.
-7. Nooit: `.dev-session`/`dev:session` tegen productie (het script weigert `--remote`).
+### ▶️ VOLGENDE FASE: 4 — PWA (kracht loggen, offline-first)
+Begin met `git switch main && git pull`, dan `git switch -c fase-4-pwa` en `npm run check`.
+Werkwijze zoals tot nu: kleine stappen, test-first (in `/core` en `web/test`), bewust
+breken, commit per punt, CLAUDE.md/BOUWPLAN bijwerken bij elke beslissing. Deploy pas na
+dry-run en bevestiging. Zie de sectie "Fase 4" hieronder.
 
 Let op bij shell-commando's: geen backticks of `\u0000` in `node -e`/heredocs (de shell
 verminkt ze) — gebruik de Write/Edit-tools voor code.
 
-## Fase 3b — MCP-spike (vóór fase 4)
+## Fase 3b — MCP-spike + eerste productie-deploy — AFGEROND 2026-11-19
 - `@cloudflare/workers-oauth-provider` in dezelfde Worker; authorize-pagina vereist de
   passkey-sessie uit fase 3 (geen wegwerp-login nodig).
 - 1 dummy-tool (bv. `ping` → servertijd + aantal oefeningen).
@@ -216,7 +216,7 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   nieuwe code maken met reopen-registration, en desnoods tijdelijk een WAF-regel op
   `/api/auth/enroll/redeem`.
 - ✅ Connector toegevoegd in claude.ai (Customize > Connectors), OAuth-flow werkt,
-  Claude kan `ping` aanroepen.
+  Claude kan `ping` aanroepen (2026-11-19, ook `list_exercises` en `get_next_targets`).
 
 ## Fase 4 — PWA: kracht loggen, offline-first
 - Service worker (app-shell precache), Dexie + sync-queue (retry met backoff).
@@ -249,11 +249,35 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   invoer accepteert `,` en `.`.
 
 ## Fase 6 — Volledige MCP-toolset
-- Alle tools uit CLAUDE.md, op dezelfde `/core` + D1-laag.
+- Alle LEEStools uit CLAUDE.md, op dezelfde `/core` + D1-laag (via `readOnlyDb`).
+  Schrijftools pas na een nieuwe, expliciete beslissing (CLAUDE.md: MCP v1 alleen lezend).
+- Connector-toegangen tonen + intrekken in Account (2026-11-18): lijst van OAuth-grants
+  (client, sinds, laatst gebruikt) via `OAUTH_PROVIDER.listUserGrants('rube')`, knop
+  "Intrekken" via `revokeGrant` (trekt ook de tokens in). Let op: een passkey verwijderen
+  trekt OAuth-grants NIET in; "Alles intrekken" hoort er dus ook bij.
+- **NOODPAD tot deze UI er is (2026-11-18):** `npm run revoke-oauth -- --remote`
+  (productie) of `npm run revoke-oauth` (lokaal). Wist ALLE OAuth-grants en access tokens
+  in `OAUTH_KV` via wrangler; clients blijven; toont alleen aantallen. Daarna vraagt
+  claude.ai opnieuw toestemming (met je passkey). Kern in `worker/scripts/oauth-revoke.mjs`,
+  getest in `worker/test/mcp.test.ts` (token en refresh token werken daarna niet meer) en
+  lokaal echt gedraaid (3 grants + 3 tokens ingetrokken, clients bleven).
+- Token-levensduur (stand 2026-11-18): access token 1 uur (`accessTokenTTL`), refresh
+  token 30 dagen vast vanaf het koppelen (standaard `refreshTokenTTL`, roteert bij elk
+  gebruik). Gevolg: de connector in claude.ai vraagt elke 30 dagen opnieuw toestemming.
+  Te beslissen: zo laten, of `refreshTokenIdleTTL` (bv. 30 dagen schuivend, zolang de
+  connector gebruikt wordt).
 - ✅ Claude beantwoordt correct "wat is mijn doelgewicht voor bench volgende sessie?"
   en "ligt mijn cut op schema?".
 
 ## Fase 7 — Back-up, productie, oplevering
-- Wekelijkse cron: volledige JSON-export naar R2 (zelfde formaat als fase 5-export).
-- Restore-script, één keer echt getest op een lege D1.
+- Wekelijkse cron (maandag 03:00 UTC): volledige JSON-export (zelfde formaat als de
+  fase 5-export, alle tabellen incl. tombstones) naar Workers KV, namespace `BACKUP_KV`.
+  Sleutel per versie (bv. `backup:2026-11-23T03:00:00Z`); na het schrijven worden alle
+  versies behalve de laatste 8 gewist. GEEN R2 (vraagt een betaalmethode; beslissing
+  2026-11-18). Grootte bewaken: KV-waarde max. 25 MiB (ruim voldoende voor 1 gebruiker).
+- Restore-script `npm run restore -- [--remote] [versie]`: leest een versie uit
+  `BACKUP_KV` en zet ze terug via hetzelfde upsert-pad (last-write-wins). Daarna geeft
+  een onbekende cursor `fullResync: true` en pushen toestellen hun nieuwere rijen opnieuw.
+- Restore één keer ECHT getest op een lege D1 (lokaal én remote), met vergelijking van
+  het aantal rijen per tabel voor en na.
 - PWA installeren op gsm; "Done when"-checklist afwerken.

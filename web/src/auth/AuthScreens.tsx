@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { authApi, type PasskeyInfo } from './api';
-import { closeRegistrationPlan, webauthnErrorMessage, type AuthView } from './state';
+import {
+  closeRegistrationPlan,
+  registerFailure,
+  webauthnErrorMessage,
+  type AuthView,
+} from './state';
 
 /** Voert een async actie uit met een bezig-vlag en een leesbare foutmelding. */
 function useAction() {
@@ -39,38 +44,73 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 
 // ── Niet ingelogd ─────────────────────────────────────────────────────────────
 
+/**
+ * Na een ingewisselde code. Er is ALTIJD een uitweg terug naar inloggen: die wist de
+ * enroll-cookie (anders blijft dit scherm hangen als de passkey niet aangemaakt kan worden,
+ * bv. omdat dit toestel al een gesyncte passkey heeft).
+ */
+function RegisterView({ onDone }: { onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<{ message: string; offerLogin: boolean } | null>(null);
+
+  const attempt = async (fn: () => Promise<void>, onError = registerFailure) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await fn();
+    } catch (err) {
+      setFailure(onError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const toLogin = () =>
+    attempt(
+      async () => (await authApi.cancelEnroll(), onDone()),
+      (err) => ({ message: webauthnErrorMessage(err), offerLogin: false }),
+    );
+
+  return (
+    <main className="auth">
+      <h1>Passkey registreren</h1>
+      <p className="muted">Code aanvaard. Geef dit toestel een naam en maak een passkey aan.</p>
+      <label>
+        Naam van dit toestel
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="bv. gsm of laptop"
+          maxLength={40}
+          autoComplete="off"
+        />
+      </label>
+      <button
+        className="primary"
+        disabled={busy}
+        onClick={() => attempt(async () => (await authApi.register(name), onDone()))}
+      >
+        {busy ? 'Bezig…' : 'Passkey aanmaken'}
+      </button>
+      <ErrorLine error={failure?.message ?? null} />
+      {failure?.offerLogin && (
+        <button className="primary" disabled={busy} onClick={() => void toLogin()}>
+          Inloggen met bestaande passkey
+        </button>
+      )}
+      <button className="secondary" disabled={busy} onClick={() => void toLogin()}>
+        Annuleren / naar inloggen
+      </button>
+    </main>
+  );
+}
+
 export function LoginScreen({ view, onDone }: { view: AuthView; onDone: () => void }) {
   const login = useAction();
   const enroll = useAction();
   const [code, setCode] = useState('');
-  const [name, setName] = useState('');
 
-  if (view === 'register') {
-    return (
-      <main className="auth">
-        <h1>Passkey registreren</h1>
-        <p className="muted">Code aanvaard. Geef dit toestel een naam en maak een passkey aan.</p>
-        <label>
-          Naam van dit toestel
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="bv. gsm of laptop"
-            maxLength={40}
-            autoComplete="off"
-          />
-        </label>
-        <button
-          className="primary"
-          disabled={enroll.busy}
-          onClick={() => enroll.run(async () => (await authApi.register(name), onDone()))}
-        >
-          {enroll.busy ? 'Bezig…' : 'Passkey aanmaken'}
-        </button>
-        <ErrorLine error={enroll.error} />
-      </main>
-    );
-  }
+  if (view === 'register') return <RegisterView onDone={onDone} />;
 
   const offline = view === 'login-offline';
   return (

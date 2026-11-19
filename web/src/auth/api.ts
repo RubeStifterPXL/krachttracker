@@ -39,6 +39,8 @@ export const authApi = {
   },
 
   redeemCode: (code: string) => post('/enroll/redeem', { code }),
+  /** Ingewisselde code laten vallen: wist de enroll-cookie, terug naar inloggen. */
+  cancelEnroll: () => post('/enroll/cancel'),
 
   async register(name: string): Promise<void> {
     const optionsJSON =

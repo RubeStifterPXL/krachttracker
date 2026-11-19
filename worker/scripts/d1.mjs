@@ -18,7 +18,12 @@ export function executeSql(sql, { remote }) {
   writeFileSync(file, sql);
   try {
     const args = ['wrangler', 'd1', 'execute', 'DB', '--yes', `--file=${file}`];
-    args.push(...(remote ? ['--remote'] : ['--local', '--persist-to', '../.wrangler/state']));
+    // Remote = ALTIJD productie: het top-level blok heeft geen productie-ID's.
+    args.push(
+      ...(remote
+        ? ['--remote', '--env', 'production']
+        : ['--local', '--persist-to', '../.wrangler/state']),
+    );
     const result = spawnSync('npx', args, { cwd: workerDir, encoding: 'utf8', shell: true });
     if (result.status !== 0) {
       console.error(result.stdout);
