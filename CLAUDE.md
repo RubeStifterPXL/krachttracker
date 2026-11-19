@@ -237,3 +237,7 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   seed-rijen). Alle eerdere namen (NL en EN) en NL-zoektermen zijn aliassen in
   core/src/exercise-search.ts: "bankdrukken" en "roeien" geven 3 kandidaten, "kniebuigen",
   "lattrekken", "optrekken" en "kuitheffen" één oefening.
+- Sets en rep-range (2026-11-19, akkoord Rube): aantal sets en rep-range horen bij de
+  OEFENING en gelden dus in ALLE sjablonen waarin ze staat (progressie is globaal per
+  oefening). Een sjabloondag bevat alleen de volgorde van oefeningen. De editor toont dat
+  expliciet bij elke wijziging. Een zware en lichte variant = een eigen oefening (4b).
