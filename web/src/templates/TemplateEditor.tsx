@@ -6,7 +6,7 @@ import {
 } from '@fit/core';
 import { useState } from 'react';
 import { saveRows, stampNow, useLive } from '../data/app-data';
-import { addExercise, createDay, daysUsing, setExerciseSets } from './editor';
+import { addExercise, createDay, daysUsing, removeExercise, setExerciseSets } from './editor';
 
 /**
  * Minimale sjablooneditor (fase 4a): dag aanmaken, oefeningen toevoegen (zoeken op naam of
@@ -221,6 +221,23 @@ function ExerciseLine(props: {
           {editing ? 'Sluiten' : 'Sets/range'}
         </button>
       </div>
+      <button
+        className="danger small"
+        onClick={() => {
+          if (
+            !confirm(
+              `${exercise.name} van ${day.name} verwijderen? De oefening en haar historie blijven bestaan.`,
+            )
+          )
+            return;
+          void (async () => {
+            const next = removeExercise(day, exercise.id, await stampNow());
+            if (next) await saveRows([{ entity: 'templateDays', row: next }]);
+          })();
+        }}
+      >
+        Van deze dag verwijderen
+      </button>
       {editing && (
         <div className="card">
           <p className="warn small" role="note">

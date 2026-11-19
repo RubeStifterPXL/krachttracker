@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ExerciseRow, TemplateDayRow, TemplateRow } from '@fit/core';
-import { addExercise, createDay, daysUsing, setExerciseSets } from '../src/templates/editor';
+import {
+  addExercise,
+  createDay,
+  daysUsing,
+  removeExercise,
+  setExerciseSets,
+} from '../src/templates/editor';
 
 /**
  * Minimale sjablooneditor (fase 4a): dag aanmaken met een naam, oefeningen toevoegen in
@@ -105,5 +111,22 @@ describe('sets en rep-range (globaal per oefening)', () => {
       day({ id: 'd4', name: 'Oud', exerciseIds: ['bench'], deletedAt: NOW }),
     ];
     expect(daysUsing('bench', days).map((d) => d.name)).toEqual(['Upper A', 'Upper B']);
+  });
+});
+
+describe('oefening verwijderen uit een dag', () => {
+  it('haalt alleen die oefening weg, volgorde van de rest blijft, nieuwe updatedAt', () => {
+    const d = removeExercise(day({ exerciseIds: ['a', 'bench', 'c'] }), 'bench', NOW);
+    expect(d).toMatchObject({ exerciseIds: ['a', 'c'], updatedAt: NOW, deletedAt: null });
+  });
+
+  it('oefening staat niet op de dag → geen wijziging (null)', () => {
+    expect(removeExercise(day({ exerciseIds: ['a'] }), 'bench', NOW)).toBeNull();
+  });
+
+  it('de oefening zelf blijft bestaan (alleen de dag verandert)', () => {
+    const d = removeExercise(day({ exerciseIds: ['bench'] }), 'bench', NOW);
+    expect(d?.exerciseIds).toEqual([]);
+    expect(bench.deletedAt).toBeNull();
   });
 });

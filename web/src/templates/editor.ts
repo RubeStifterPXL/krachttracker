@@ -64,6 +64,20 @@ export function addExercise(
   return { ...day, exerciseIds: [...day.exerciseIds, exerciseId], updatedAt: now };
 }
 
+/**
+ * Oefening van deze dag halen (na bevestiging in de UI). Wijzigt alleen de dag-rij
+ * (exerciseIds + updatedAt, last-write-wins); de oefening zelf en haar historie blijven.
+ * Null als de oefening niet op deze dag staat.
+ */
+export function removeExercise(
+  day: TemplateDayRow,
+  exerciseId: string,
+  now: string,
+): TemplateDayRow | null {
+  if (!day.exerciseIds.includes(exerciseId)) return null;
+  return { ...day, exerciseIds: day.exerciseIds.filter((id) => id !== exerciseId), updatedAt: now };
+}
+
 /** Sets + één rep-range voor alle sets van de oefening (geldt in ALLE sjablonen). */
 export function setExerciseSets(
   exercise: ExerciseRow,
