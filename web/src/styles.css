@@ -190,3 +190,35 @@ button.link {
   align-items: center;
   justify-content: space-between;
 }
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.list li.column {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* Grote, duimvriendelijke stepper: label · – · waarde · + */
+.stepper {
+  display: grid;
+  grid-template-columns: 1fr 56px 3ch 56px;
+  align-items: center;
+  gap: 10px;
+}
+
+.stepper strong {
+  text-align: center;
+  font-size: 1.2rem;
+}
+
+.stepper button.small {
+  width: 56px;
+  min-height: 52px;
+  font-size: 1.4rem;
+}

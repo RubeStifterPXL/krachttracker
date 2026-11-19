@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { authApi, knownLoggedIn } from './auth/api';
 import { AccountScreen, LoginScreen } from './auth/AuthScreens';
 import { authView, type AuthStatus } from './auth/state';
+import { startSync, useSyncResult } from './data/app-data';
+import { TemplateEditor } from './templates/TemplateEditor';
 
 export function App() {
   const [status, setStatus] = useState<AuthStatus | 'offline' | null>(null);
-  const [page, setPage] = useState<'home' | 'account'>('home');
+  const [page, setPage] = useState<'home' | 'account' | 'templates'>('home');
 
   const refresh = useCallback(
     () =>
@@ -28,9 +30,13 @@ export function App() {
   }, [refresh]);
 
   const view = authView(status, knownLoggedIn.get());
+  const inApp = view === 'app' || view === 'app-offline';
+
+  // Sync draait zolang je in de app zit (ook offline: die haalt in zodra er bereik is).
+  useEffect(() => (inApp ? startSync() : undefined), [inApp]);
 
   if (view === 'loading') return <main className="auth" aria-busy="true" />;
-  if (view !== 'app' && view !== 'app-offline') {
+  if (!inApp) {
     return <LoginScreen view={view} onDone={() => void refresh()} />;
   }
 
@@ -47,8 +53,10 @@ export function App() {
     );
   }
 
+  if (page === 'templates') return <TemplateEditor onBack={() => setPage('home')} />;
+
   return (
-    <main>
+    <main className="auth">
       <header className="bar">
         <h1>Krachttracker</h1>
         {view === 'app' ? (
@@ -59,7 +67,28 @@ export function App() {
           <span className="muted small">offline</span>
         )}
       </header>
-      <p className="muted">Ingelogd. Loggen van workouts volgt in fase 4.</p>
+      <SyncStatus />
+      <button className="secondary" onClick={() => setPage('templates')}>
+        Sjablonen
+      </button>
     </main>
   );
+}
+
+/** Korte toestand van de sync, zodat je in de kelderzaal ziet dat er nog iets wacht. */
+function SyncStatus() {
+  const r = useSyncResult();
+  if (!r) return <p className="muted small">Synchroniseren…</p>;
+  if (r.ok) {
+    return (
+      <p className="muted small">
+        Gesynchroniseerd{r.failures > 0 ? ` · ${r.failures} geweigerde wijziging(en)` : ''}
+      </p>
+    );
+  }
+  if (r.reason === 'offline')
+    return <p className="muted small">Offline: wijzigingen wachten lokaal.</p>;
+  if (r.reason === 'unauthorized')
+    return <p className="error small">Opnieuw inloggen om te synchroniseren.</p>;
+  return <p className="error small">Serverfout ({r.status}); nieuwe poging volgt.</p>;
 }
