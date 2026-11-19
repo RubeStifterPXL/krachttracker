@@ -22,16 +22,25 @@ const USER_ID = 'rube';
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
-function securityHeaders(headers = new Headers(), nonce?: string): Headers {
+/**
+ * @param formTarget Origin waar de redirect NA het formulier heen gaat (de client). Chrome
+ *   past form-action ook toe op die redirect; zonder dit wordt de terugkeer naar claude.ai
+ *   geblokkeerd. Komt uit een redirect-URI die de allowlist al gecontroleerd heeft.
+ */
+function securityHeaders(headers = new Headers(), nonce?: string, formTarget?: string): Headers {
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set('X-Frame-Options', 'DENY');
   headers.set(
     'Content-Security-Policy',
-    `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'` +
+    `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'${formTarget ? ` ${formTarget}` : ''}; frame-ancestors 'none'` +
       (nonce ? `; script-src 'nonce-${nonce}'; connect-src 'self'` : ''),
   );
   headers.set('Cache-Control', 'no-store');
-  headers.set('Referrer-Policy', 'no-referrer');
+  // NIET 'no-referrer': dan stuurt de browser bij de POST van het toestemmingsformulier
+  // `Origin: null` en weigert onze eigen Origin-controle het formulier (productiebug
+  // 2026-11-19). 'same-origin' = echte Origin voor ons formulier, geen referrer naar
+  // andere sites (zoals de redirect naar claude.ai).
+  headers.set('Referrer-Policy', 'same-origin');
   return headers;
 }
 
@@ -41,16 +50,25 @@ button,a.btn{display:block;width:100%;min-height:52px;margin:10px 0;border-radiu
 .ok{background:#7cc4ff;color:#06121d;border:0}.no{background:#1f242b;color:#e8eaed;border:1px solid #262a31}
 .muted{color:#9aa0a6}.warn{color:#f2cc60}</style>`;
 
-function page(title: string, body: string, status = 200, headers?: Headers, nonce?: string) {
+function page(
+  title: string,
+  body: string,
+  status = 200,
+  headers?: Headers,
+  nonce?: string,
+  formTarget?: string,
+) {
   return new Response(
     `<!doctype html><html lang="nl"><meta charset="utf-8"><title>${escape(title)}</title>${STYLE}<body>${body}</body></html>`,
-    { status, headers: securityHeaders(headers, nonce) },
+    { status, headers: securityHeaders(headers, nonce, formTarget) },
   );
 }
 
+const newNonce = () => crypto.randomUUID().replace(/-/g, '');
+
 /** Geen (meegestuurde) sessie: same-origin nakijken en zo nodig één keer herladen. */
 function loginNeededPage(): Response {
-  const nonce = crypto.randomUUID().replace(/-/g, '');
+  const nonce = newNonce();
   return page(
     'Inloggen nodig',
     `<h1>Krachttracker</h1>
@@ -86,6 +104,7 @@ function consentPage(
   const verified = details.clientDomain
     ? `Gepubliceerd door <strong>${escape(details.clientDomain)}</strong>.`
     : 'Deze app registreerde zichzelf; de naam is niet geverifieerd.';
+  const nonce = newNonce();
   return page(
     'Toegang geven',
     `<h1>${escape(details.clientName)} toegang geven?</h1>
@@ -98,9 +117,11 @@ ${details.redirectIsLoopback ? '<p class="warn"><strong>Dit stuurt toegang naar 
 <button class="ok" name="decision" value="approve">Toestaan (alleen lezen)</button>
 <button class="no" name="decision" value="deny">Weigeren</button>
 </form>
-<script>sessionStorage.removeItem('kt-authorize-bounce')</script>`,
+<script nonce="${nonce}">sessionStorage.removeItem('kt-authorize-bounce')</script>`,
     200,
     headers,
+    nonce,
+    new URL(redirectUri).origin,
   );
 }
 

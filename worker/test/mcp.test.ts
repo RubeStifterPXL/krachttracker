@@ -534,3 +534,145 @@ describe('noodpad: alle OAuth-toegangen intrekken (npm run revoke-oauth)', () =>
     expect(await revokeAllOAuth(store)).toEqual({ grants: 0, tokens: 0 });
   });
 });
+
+/**
+ * Origin-header die een browser meestuurt bij een formulier-POST, volgens de Fetch-spec
+ * ("append a request Origin header"): bij niet-GET/HEAD hangt hij af van de
+ * Referrer-Policy van de PAGINA. Bij no-referrer stuurt de browser letterlijk "null".
+ */
+function browserFormOrigin(referrerPolicy: string | null, pageUrl: string, targetUrl: string) {
+  const page = new URL(pageUrl);
+  const target = new URL(targetUrl);
+  const policy = (referrerPolicy ?? 'strict-origin-when-cross-origin').split(',').pop()!.trim();
+  const downgrade = page.protocol === 'https:' && target.protocol === 'http:';
+  switch (policy) {
+    case 'no-referrer':
+      return 'null';
+    case 'same-origin':
+      return page.origin === target.origin ? page.origin : 'null';
+    case 'no-referrer-when-downgrade':
+    case 'strict-origin':
+    case 'strict-origin-when-cross-origin':
+      return downgrade ? 'null' : page.origin;
+    default:
+      return page.origin;
+  }
+}
+
+describe('echte browser-flow vanaf claude.ai (regressie productiebug 2026-11-19)', () => {
+  it('cross-site navigatie → bounce → toestemming → POST met de Origin die de browser stuurt → code', async () => {
+    const clientId = await registerClient();
+    const { challenge } = await pkce();
+    const url = `${ORIGIN}${authorizeUrl(clientId, challenge)}`;
+
+    // 1. Top-level navigatie vanaf claude.ai: geen Origin bij GET, SameSite=Strict-cookie
+    //    gaat NIET mee. Mag nooit geweigerd worden; toont de bounce-pagina.
+    const crossSite = await exports.default.fetch(url, {
+      headers: {
+        'Sec-Fetch-Site': 'cross-site',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Dest': 'document',
+        Referer: 'https://claude.ai/settings/connectors',
+      },
+    });
+    expect(crossSite.status).toBe(200);
+    expect(await crossSite.text()).not.toMatch(/niet van de app zelf/);
+
+    // 2. Bounce: de pagina laadt zichzelf opnieuw (same-origin), nu gaat de cookie mee.
+    const consent = await exports.default.fetch(url, {
+      headers: {
+        Cookie: SESSION_COOKIE_HEADER,
+        'Sec-Fetch-Site': 'same-origin',
+        'Sec-Fetch-Mode': 'navigate',
+      },
+    });
+    expect(consent.status).toBe(200);
+    const handle = /name="handle" value="([^"]+)"/.exec(await consent.text())?.[1] as string;
+    expect(handle).toBeTruthy();
+
+    // 3. Klik op Toestaan: de browser kiest de Origin op basis van de Referrer-Policy.
+    const origin = browserFormOrigin(consent.headers.get('Referrer-Policy'), url, url);
+    expect(origin).toBe(ORIGIN);
+    const approved = await exports.default.fetch(url, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        Cookie: `${SESSION_COOKIE_HEADER}; ${cookiesFrom(consent)}`,
+        Origin: origin,
+        'Sec-Fetch-Site': 'same-origin',
+      },
+      body: new URLSearchParams({ handle, decision: 'approve' }),
+    });
+    expect(approved.status).toBe(302);
+    expect(
+      new URL(approved.headers.get('Location') as string).searchParams.get('code'),
+    ).toBeTruthy();
+  });
+
+  it('de Origin-controle op de POST blijft: Origin "null" of een andere site → 403', async () => {
+    for (const origin of ['null', 'https://claude.ai']) {
+      const clientId = await registerClient();
+      const { challenge } = await pkce();
+      const res = await approve(clientId, challenge, { origin });
+      expect(res.status, origin).toBe(403);
+    }
+  });
+
+  it('geen enkele pagina van de OAuth-flow zet Referrer-Policy no-referrer (anders Origin: null)', async () => {
+    const clientId = await registerClient();
+    const { challenge } = await pkce();
+    for (const cookie of [undefined, SESSION_COOKIE_HEADER]) {
+      const res = await fetchWorker(authorizeUrl(clientId, challenge), {
+        headers: cookie ? { Cookie: cookie } : {},
+      });
+      const policy = res.headers.get('Referrer-Policy') ?? '';
+      expect(policy).not.toMatch(/no-referrer(?!-)/);
+    }
+  });
+});
+
+describe('CSP van de toestemmingspagina laat de echte browser-flow toe', () => {
+  const csp = (res: Response) =>
+    Object.fromEntries(
+      (res.headers.get('Content-Security-Policy') ?? '')
+        .split(';')
+        .map((d) => d.trim().split(/\s+/))
+        .map(([name, ...values]) => [name, values]),
+    ) as Record<string, string[]>;
+
+  async function consentResponse() {
+    const clientId = await registerClient();
+    const { challenge } = await pkce();
+    return fetchWorker(authorizeUrl(clientId, challenge), {
+      headers: { Cookie: SESSION_COOKIE_HEADER },
+    });
+  }
+
+  it('form-action staat de redirect na het formulier toe (Chrome controleert ook de redirect)', async () => {
+    const policy = csp(await consentResponse());
+    expect(policy['form-action']).toContain("'self'");
+    expect(policy['form-action']).toContain(new URL(REDIRECT).origin); // https://claude.ai
+    expect(policy['form-action']).not.toContain('*');
+    expect(policy['form-action']).not.toContain('https:');
+  });
+
+  it('elk inline-script heeft de nonce uit de CSP (anders blokkeert de browser het)', async () => {
+    for (const res of [
+      await consentResponse(),
+      await fetchWorker(
+        authorizeUrl(await registerClient(), (await pkce()).challenge), // zonder sessie: bounce
+      ),
+    ]) {
+      const policy = csp(res);
+      const html = await res.text();
+      const scripts = [...html.matchAll(/<script([^>]*)>/g)].map((m) => m[1] ?? '');
+      expect(scripts.length).toBeGreaterThan(0);
+      for (const attrs of scripts) {
+        const nonce = /nonce="([^"]+)"/.exec(attrs)?.[1];
+        expect(nonce, attrs).toBeTruthy();
+        expect(policy['script-src']).toContain(`'nonce-${nonce}'`);
+      }
+    }
+  });
+});
