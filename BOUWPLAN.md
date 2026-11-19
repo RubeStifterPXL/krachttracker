@@ -193,15 +193,15 @@ zonder expliciete bevestiging per stap. Lokaal bouwen en testen mag wel.
      transport Streamable HTTP; de OAuth-stap vraagt in de browser je passkey-sessie.
    - `wrangler.jsonc`: KV-binding `OAUTH_KV` met placeholder-id; `run_worker_first`
      bevat nu ook `/mcp`, `/authorize`, `/oauth/*`, `/.well-known/*`.
-2. Account: `wrangler d1 create fitnesstracker` → echte `database_id` in
-   `wrangler.jsonc`; migraties remote toepassen.
-3. Account: KV-namespace `OAUTH_KV` aanmaken (OAuth-provider).
-4. Account: KV-namespace `BACKUP_KV` aanmaken (back-ups, fase 7). GEEN R2 (beslissing
-   2026-11-18: R2 vraagt een betaalmethode).
-5. Productie-config: `APP_ORIGIN` = https://krachttracker.rubestifter.workers.dev,
-   `RP_ID` = krachttracker.rubestifter.workers.dev, Worker-naam `krachttracker`.
-6. `npm run build` + `wrangler deploy` (productie). Daarna `/api/health` en
-   `/api/auth/status` controleren.
+2. ✅ (2026-11-18) D1 `fitnesstracker` aangemaakt (WEUR); migraties 0001–0004 remote
+   toegepast (32 oefeningen, 0 passkeys, 0 codes).
+3. ✅ KV-namespace `OAUTH_KV` aangemaakt.
+4. ✅ KV-namespace `BACKUP_KV` aangemaakt. GEEN R2 (beslissing 2026-11-18).
+5. ✅ Productie-config in `env.production` (Worker `krachttracker`, productie-origin en
+   echte ID's); top-level alleen lokale placeholders; `hostAllowed` weigert een lokale
+   config op een niet-lokale host (421). `npm run deploy -- --dry-run` geslaagd.
+6. Deploy: ALLEEN `npm run deploy` (na bevestiging van Rube). Controleert zelf
+   `/api/health` en `/api/auth/status`. Nieuwe migraties: eerst `npm run db:migrate:remote`.
 7. Nooit: `.dev-session`/`dev:session` tegen productie (het script weigert `--remote`).
 
 Let op bij shell-commando's: geen backticks of `\u0000` in `node -e`/heredocs (de shell
