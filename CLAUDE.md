@@ -245,3 +245,21 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   zowel voor de progressie (verhogen/verlagen) als voor de +/–-knoppen; geen apart veld.
   Validatie: > 0, max. 2 decimalen. Seed-standaard (migratie 0006): "(dumbbells)" = 2 kg,
   al de rest 2,5 kg; eigen aanpassingen winnen. Aanpasbaar in de editor bij Sets/range.
+- Lokale writes (2026-11-19, HARDE REGEL): een lokale write wacht NOOIT op het netwerk of
+  op een lopende sync. saveRows/stampNow raken alleen IndexedDB; de sync wordt na de write
+  enkel aangezet (fire-and-forget, nooit awaited, nooit gooiend). Een mislukte open van de
+  database wordt niet onthouden (volgende aanroep probeert opnieuw); een door de browser
+  gesloten verbinding heropent vanzelf. Bewaakt door web/test/local-app.test.ts (sync hangt
+  eindeloos → "Set klaar" < 100 ms opgeslagen en na herladen in Dexie).
+- Gsm-tests (2026-11-19, bindend): elke keer dat Claude Rube vraagt iets op de gsm te
+  testen, geeft Claude EERST deze instructie (met per test de volgorde van de stappen en
+  waarop te letten in Console/Network), zodat de echte fouten zichtbaar zijn i.p.v. gokken:
+  1. Android: Instellingen → Over de telefoon → 7x tikken op Buildnummer → Ontwikkelaars-
+     opties → USB-foutopsporing aan.
+  2. Gsm met USB aan de laptop, "USB-foutopsporing toestaan" bevestigen.
+  3. Laptop, Chrome: chrome://inspect → gsm → bij de krachttracker op "inspect".
+  4. DevTools: tab Console en Network open tijdens de test.
+  5. Na de test: foutmeldingen (Console) en mislukte requests (Network) plakken.
+  Vliegtuigstand blokkeert het netwerk, niet USB: DevTools blijft werken tijdens een
+  offline-test. Een offline-test gebeurt tegen productie (niet via port-forwarding naar
+  localhost: dat verkeer loopt over USB en is dus nooit echt offline).

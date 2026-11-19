@@ -1,56 +1,51 @@
-import type { OutboxEntry } from '@fit/core';
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
-import { openLocalDb, writeRows, type LocalDb } from './store';
-import { nowIso, syncOnce, type SyncResult } from './sync';
-import { createSyncLoop } from './sync-loop';
+import { createLocalApp } from './local-app';
+import { openLocalDb, type LocalDb } from './store';
+import type { SyncResult } from './sync';
 
 /**
  * Eén lokale database en één sync-lus voor de hele app. Schermen lezen via useLive (werkt
  * vanzelf bij na een lokale write of een pull) en schrijven via saveRows (lokaal opslaan,
  * daarna sync aanzetten). Werkt volledig offline; de sync haalt in zodra er verbinding is.
  */
-let dbPromise: Promise<LocalDb> | null = null;
-export const getDb = () => (dbPromise ??= openLocalDb());
-
-let loop: ReturnType<typeof createSyncLoop> | null = null;
 const listeners = new Set<(r: SyncResult) => void>();
 let lastResult: SyncResult | null = null;
 
-export function startSync(): () => void {
-  if (loop) return () => {};
-  loop = createSyncLoop({
-    syncOnce: async () =>
-      syncOnce({ db: await getDb(), fetch: (...a) => fetch(...a), nowMs: Date.now }),
-    setTimer: (fn, ms) => setTimeout(fn, ms),
-    clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
-    onResult: (r) => {
-      lastResult = r;
-      for (const l of listeners) l(r);
-    },
-  });
-  const kick = () => void loop?.trigger();
-  const onVisible = () => document.visibilityState === 'visible' && kick();
-  window.addEventListener('online', kick);
-  document.addEventListener('visibilitychange', onVisible);
-  kick();
-  return () => {
-    window.removeEventListener('online', kick);
-    document.removeEventListener('visibilitychange', onVisible);
-    loop?.stop();
-    loop = null;
-  };
-}
+const core = createLocalApp({
+  open: () => openLocalDb(),
+  fetch: (...a) => fetch(...a),
+  nowMs: Date.now,
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  onResult: (r) => {
+    lastResult = r;
+    for (const l of listeners) l(r);
+  },
+});
 
-/** Lokaal opslaan (rij + outbox in één transactie) en meteen een sync proberen. */
-export async function saveRows(entries: readonly OutboxEntry[]): Promise<void> {
-  await writeRows(await getDb(), entries);
-  void loop?.trigger();
-}
-
+/** Eén lokale database; een mislukte open wordt bij de volgende aanroep opnieuw geprobeerd. */
+export const getDb = core.getDb;
+/** Lokaal opslaan en daarna de sync aanzetten; wacht NOOIT op het netwerk of de sync. */
+export const saveRows = core.saveRows;
 /** Tijdstempel voor een nieuwe write (lokale klok + klokverschil met de server). */
-export async function stampNow(): Promise<string> {
-  return nowIso(await getDb(), Date.now());
+export const stampNow = core.stampNow;
+
+let started = false;
+export function startSync(): () => void {
+  if (started) return () => {};
+  started = true;
+  core.startLoop();
+  const onVisible = () => document.visibilityState === 'visible' && core.trigger();
+  window.addEventListener('online', core.trigger);
+  document.addEventListener('visibilitychange', onVisible);
+  core.trigger();
+  return () => {
+    window.removeEventListener('online', core.trigger);
+    document.removeEventListener('visibilitychange', onVisible);
+    core.stopLoop();
+    started = false;
+  };
 }
 
 export function useSyncResult(): SyncResult | null {
