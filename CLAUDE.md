@@ -218,3 +218,11 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
 - Tooling: alleen wrangler. Geen Cloudflare-MCP, geen andere CLI's of extra plugins.
 - Noodpad OAuth: `npm run revoke-oauth` (lokaal) / `npm run revoke-oauth -- --remote`
   trekt ALLE OAuth-grants en -tokens in, tot de UI in fase 6 er is.
+- Deploy (2026-11-18): ALLEEN via `npm run deploy` (scripts/deploy.mjs: check, open
+  migraties = stop, productiebuild, configcontrole, `wrangler deploy --env production`,
+  healthcheck). NOOIT `wrangler deploy` zonder `--env production`. Het top-level blok van
+  wrangler.jsonc bevat alleen lokale placeholders (Worker fitnesstracker-lokaal); echte
+  D1/KV-ID's staan uitsluitend in env.production (bewaakt door
+  web/test/deploy-config.test.ts). Remote scripts (migraties, reopen-registration,
+  revoke-oauth) gaan altijd via `--env production`. Een lokale config die op een
+  niet-lokale host antwoordt, weigert alles met 421 (config.ts hostAllowed).
