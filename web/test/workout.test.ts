@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExerciseRow, SessionRow, SetRow } from '@fit/core';
 import {
   buildSet,
+  finishPlan,
   nextWarmupNumber,
   slotsFor,
   startSession,
@@ -242,5 +243,33 @@ describe('lichaamsgewicht in het logscherm', () => {
       newId,
     });
     expect(r.ok && r.entry.row.weightKg).toBe(0);
+  });
+});
+
+describe('training afronden', () => {
+  const sess = session('now', '2026-11-19T09:00:00.000Z');
+
+  it('lege training (geen enkele set): sessie krijgt een tombstone', () => {
+    const plan = finishPlan(sess, [], NOW);
+    expect(plan.entries).toEqual([
+      { entity: 'sessions', row: { ...sess, updatedAt: NOW, deletedAt: NOW } },
+    ]);
+    expect(plan.message).toMatch(/geen sets.*verwijderd/i);
+  });
+
+  it('alleen verwijderde sets telt ook als leeg', () => {
+    const plan = finishPlan(sess, [set({ sessionId: 'now', deletedAt: NOW })], NOW);
+    expect(plan.entries).toHaveLength(1);
+  });
+
+  it('halve training: niets te schrijven (sets staan al lokaal/op de server), wel een telling', () => {
+    const sets = [
+      set({ id: 'w', sessionId: 'now', isWarmup: true }),
+      set({ id: 'a', sessionId: 'now', setNumber: 1 }),
+      set({ id: 'b', sessionId: 'now', setNumber: 2 }),
+    ];
+    const plan = finishPlan(sess, sets, NOW);
+    expect(plan.entries).toEqual([]);
+    expect(plan.message).toMatch(/2 werksets.*1 opwarmset/);
   });
 });

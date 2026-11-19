@@ -170,3 +170,28 @@ export function buildSet(input: {
   }
   return { ok: true, entry: { entity: 'sets', row } };
 }
+
+/**
+ * "Training afronden": een lege training (geen enkele levende set) krijgt een tombstone,
+ * zodat ze niet als lege sessie in de historie blijft staan. Een halve training wordt gewoon
+ * gesloten: alle sets staan al lokaal en in de outbox.
+ */
+export function finishPlan(
+  session: SessionRow,
+  setsInSession: readonly SetRow[],
+  now: string,
+): { entries: OutboxEntry[]; message: string } {
+  const mine = setsInSession.filter((s) => s.sessionId === session.id && s.deletedAt === null);
+  if (mine.length === 0) {
+    return {
+      entries: [{ entity: 'sessions', row: { ...session, updatedAt: now, deletedAt: now } }],
+      message: 'Deze training heeft geen sets en wordt verwijderd.',
+    };
+  }
+  const work = mine.filter((s) => !s.isWarmup).length;
+  const warm = mine.length - work;
+  return {
+    entries: [],
+    message: `Training afronden? ${work} werksets en ${warm} opwarmset${warm === 1 ? '' : 's'} zijn al opgeslagen.`,
+  };
+}

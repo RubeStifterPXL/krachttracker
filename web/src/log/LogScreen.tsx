@@ -13,6 +13,7 @@ import { getDb, saveRows, stampNow, useLive } from '../data/app-data';
 import { dismissFailure, listFailures, setActiveSessionId } from '../data/store';
 import {
   buildSet,
+  finishPlan,
   nextWarmupNumber,
   slotsFor,
   startSession,
@@ -135,7 +136,9 @@ function Workout(props: {
         className="secondary"
         onClick={() =>
           void (async () => {
-            if (!confirm('Training afronden? Alle sets zijn al opgeslagen.')) return;
+            const plan = finishPlan(session, inSession, await stampNow());
+            if (!confirm(plan.message)) return;
+            if (plan.entries.length > 0) await saveRows(plan.entries);
             await setActiveSessionId(await getDb(), null);
             onBack();
           })()
