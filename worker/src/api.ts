@@ -91,6 +91,7 @@ const PUBLIC_PATHS = new Set([
   '/api/auth/login/verify',
   '/api/auth/logout',
   '/api/auth/enroll/redeem',
+  '/api/auth/enroll/cancel',
   // Registreren controleert zelf: registratie open + (sessie of ingewisselde code).
   '/api/auth/register/options',
   '/api/auth/register/verify',

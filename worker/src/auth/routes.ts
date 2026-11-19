@@ -10,7 +10,13 @@ import {
 import { Hono } from 'hono';
 import { badRequest, readJson, type App, type Ctx } from '../app';
 import { appConfig } from '../config';
-import { fromBase64Url, generateEnrollCode, hashEnrollCode, toBase64Url } from './crypto';
+import {
+  fromBase64Url,
+  generateEnrollCode,
+  hashEnrollCode,
+  sha256Hex,
+  toBase64Url,
+} from './crypto';
 import { clientIp, hitRateLimit, LIMITS, type RateLimitRule } from './ratelimit';
 import {
   clearCookie,
@@ -19,6 +25,7 @@ import {
   deleteSession,
   ENROLL_COOKIE,
   getEnrollGrant,
+  readCookie,
   SESSION_COOKIE,
 } from './session';
 
@@ -166,6 +173,24 @@ auth.post('/enroll/redeem', async (c) => {
   }
 
   c.header('Set-Cookie', await createEnrollGrant(c.env.DB, now));
+  return c.json({ ok: true });
+});
+
+/**
+ * Ingewisselde code annuleren: terug naar inloggen (bv. als dit toestel al een gesyncte
+ * passkey heeft). De grant wordt onbruikbaar gemaakt en de enroll-cookie gewist.
+ * Geen sessie nodig; zonder grant is dit een no-op.
+ */
+auth.post('/enroll/cancel', async (c) => {
+  const token = readCookie(c.req.raw, ENROLL_COOKIE);
+  if (token) {
+    await c.env.DB.prepare(
+      'UPDATE enroll_grants SET used_at = ?2 WHERE token_hash = ?1 AND used_at IS NULL',
+    )
+      .bind(await sha256Hex(token), iso(Date.now()))
+      .run();
+  }
+  c.header('Set-Cookie', clearCookie(ENROLL_COOKIE));
   return c.json({ ok: true });
 });
 

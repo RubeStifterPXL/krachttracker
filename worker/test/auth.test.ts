@@ -574,6 +574,7 @@ describe('CSRF: Origin-controle op alle muterende endpoints', () => {
     ['POST', '/api/auth/login/options'],
     ['POST', '/api/auth/login/verify'],
     ['POST', '/api/auth/enroll/redeem'],
+    ['POST', '/api/auth/enroll/cancel'],
     ['POST', '/api/auth/enroll/code'],
     ['POST', '/api/auth/register/options'],
     ['POST', '/api/auth/register/verify'],
@@ -823,4 +824,32 @@ describe('fail closed: lokale config maar een niet-lokale host', () => {
       expect(await res.json()).toMatchObject({ error: 'host_mismatch' });
     },
   );
+});
+
+describe('ingewisselde code annuleren (terug naar inloggen)', () => {
+  it('annuleren wist de enroll-cookie en de grant: daarna geen registratie meer met die grant', async () => {
+    const device = new Device();
+    await device.post('/api/auth/enroll/redeem', { code: await cliReopen() });
+    expect((await device.status()).canRegister).toBe(true);
+    const grantCookie = device.cookies.get('__Host-kt_enroll') as string;
+
+    const res = await device.post('/api/auth/enroll/cancel', {});
+    expect(res.status).toBe(200);
+    expect(device.setCookieLog.at(-1)).toMatch(/^__Host-kt_enroll=; .*Max-Age=0/);
+    expect(device.cookies.has('__Host-kt_enroll')).toBe(false);
+    expect((await device.status()).canRegister).toBe(false);
+
+    // Ook wie de oude cookie bewaarde, kan er niets meer mee.
+    const replay = await rawCall('/api/auth/register/options', {
+      method: 'POST',
+      headers: { Cookie: `__Host-kt_enroll=${grantCookie}`, Origin: ORIGIN },
+      body: '{}',
+    });
+    expect(replay.status).toBe(403);
+  });
+
+  it('annuleren zonder grant is onschadelijk (200) en vraagt geen sessie', async () => {
+    const res = await new Device().post('/api/auth/enroll/cancel', {});
+    expect(res.status).toBe(200);
+  });
 });

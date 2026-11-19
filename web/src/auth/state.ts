@@ -50,6 +50,22 @@ export function closeRegistrationPlan(passkeyCount: number): {
   };
 }
 
+/**
+ * Registreren mislukt na een ingewisselde code. Bij InvalidStateError heeft dit toestel al
+ * een passkey (bv. door Google Wachtwoordmanager gesynct): dan is inloggen de uitweg.
+ */
+export function registerFailure(err: unknown): { message: string; offerLogin: boolean } {
+  const message = webauthnErrorMessage(err);
+  const name = err instanceof Error || err instanceof DOMException ? err.name : '';
+  if (name === 'InvalidStateError') {
+    return {
+      message: `${message} Probeer in te loggen met je bestaande passkey.`,
+      offerLogin: true,
+    };
+  }
+  return { message, offerLogin: false };
+}
+
 /** Leesbare melding voor een fout uit de passkey-dialoog of de API. */
 export function webauthnErrorMessage(err: unknown): string {
   const name = err instanceof Error || err instanceof DOMException ? err.name : '';

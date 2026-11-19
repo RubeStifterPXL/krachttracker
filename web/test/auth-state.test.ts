@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   authView,
   closeRegistrationPlan,
+  registerFailure,
   webauthnErrorMessage,
   type AuthStatus,
 } from '../src/auth/state';
@@ -72,5 +73,20 @@ describe('foutmeldingen van de passkey-dialoog', () => {
 
   it('netwerkfout → geen verbinding', () => {
     expect(webauthnErrorMessage(new TypeError('Failed to fetch'))).toMatch(/verbinding/i);
+  });
+});
+
+describe('registreren mislukt: uitweg naar inloggen', () => {
+  it('InvalidStateError: bestaande passkey → uitleg en een knop naar inloggen', () => {
+    const r = registerFailure(new DOMException('x', 'InvalidStateError'));
+    expect(r.message).toMatch(/al een passkey/i);
+    expect(r.message).toMatch(/Probeer in te loggen met je bestaande passkey/);
+    expect(r.offerLogin).toBe(true);
+  });
+
+  it('andere fouten: gewone melding, annuleren blijft altijd mogelijk via de vaste knop', () => {
+    const r = registerFailure(new DOMException('x', 'NotAllowedError'));
+    expect(r.message).toMatch(/geannuleerd/i);
+    expect(r.offerLogin).toBe(false);
   });
 });
