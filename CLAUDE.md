@@ -261,5 +261,10 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   4. DevTools: tab Console en Network open tijdens de test.
   5. Na de test: foutmeldingen (Console) en mislukte requests (Network) plakken.
   Vliegtuigstand blokkeert het netwerk, niet USB: DevTools blijft werken tijdens een
-  offline-test. Een offline-test gebeurt tegen productie (niet via port-forwarding naar
-  localhost: dat verkeer loopt over USB en is dus nooit echt offline).
+  offline-test. Lokaal testen op de gsm (beslissing Rube 2026-11-19): de GEBOUWDE app
+  (`npm run build` + `npm run preview -w web`, met service worker; nooit `npm run dev`) via
+  chrome://inspect port-forwarding 5180 → localhost:5180; sync gaat dan naar de lokale
+  Worker + lokale D1 (/.wrangler/state), nooit naar productie. Offline = DevTools "Offline"
+  (port-forwarding loopt over USB, dus vliegtuigstand helpt daar NIET). DevTools-offline
+  vervalt als de app sluit: voor "sluiten en heropenen" de lokale server stoppen.
+  Pas na een geslaagde lokale test: merge naar main, dan deploy vanaf main.
