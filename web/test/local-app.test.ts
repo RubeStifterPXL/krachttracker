@@ -117,4 +117,38 @@ describe('lokale writes zijn onafhankelijk van sync en netwerk', () => {
     await a.saveRows([bw('s1')]);
     expect(await (await openLocalDb(dbName)).table('bodyweight').get('s1')).toBeTruthy();
   });
+
+  it('mislukte open → precies één melding "open" met de foutnaam', async () => {
+    const seen: [string, string][] = [];
+    const a = createLocalApp({
+      open: async () => {
+        throw Object.assign(new Error('Internal error opening backing store'), {
+          name: 'UnknownError',
+        });
+      },
+      fetch: never as typeof fetch,
+      nowMs: () => 0,
+      setTimer: () => 0,
+      clearTimer: () => {},
+      onLocalError: (op, e) => seen.push([op, (e as Error).name]),
+    });
+    await expect(a.saveRows([bw('s1')])).rejects.toThrow('backing store');
+    expect(seen).toEqual([['open', 'UnknownError']]);
+  });
+
+  it('mislukte lokale write → melding "write" met de foutnaam', async () => {
+    const dbName = name();
+    const seen: [string, string][] = [];
+    const a = createLocalApp({
+      open: () => openLocalDb(dbName),
+      fetch: never as typeof fetch,
+      nowMs: () => 0,
+      setTimer: () => 0,
+      clearTimer: () => {},
+      onLocalError: (op, e) => seen.push([op, (e as Error).name]),
+    });
+    (await a.getDb()).close(); // expliciet gesloten = Dexie heropent niet vanzelf
+    await expect(a.saveRows([bw('s1')])).rejects.toThrow();
+    expect(seen).toEqual([['write', 'DatabaseClosedError']]);
+  });
 });

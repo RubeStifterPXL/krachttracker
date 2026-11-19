@@ -1,4 +1,5 @@
 import type { OutboxEntry } from '@fit/core';
+import type { LocalOp } from './local-errors';
 import { writeRows, type LocalDb } from './store';
 import { nowIso, syncOnce, type SyncResult } from './sync';
 import { createSyncLoop } from './sync-loop';
@@ -18,15 +19,31 @@ export interface LocalAppDeps {
   readonly setTimer: (fn: () => void, ms: number) => unknown;
   readonly clearTimer: (handle: unknown) => void;
   readonly onResult?: (result: SyncResult) => void;
+  /** Elke mislukte open/write/read, precies één keer per fout (UI-melding + Console). */
+  readonly onLocalError?: (op: LocalOp, error: unknown) => void;
 }
 
 export function createLocalApp(deps: LocalAppDeps) {
+  const reported = new WeakSet<object>();
+  const report = (op: LocalOp, e: unknown) => {
+    if (typeof e === 'object' && e !== null) {
+      if (reported.has(e)) return;
+      reported.add(e);
+    }
+    try {
+      deps.onLocalError?.(op, e);
+    } catch {
+      // melden mag zelf nooit iets breken
+    }
+  };
+
   let dbPromise: Promise<LocalDb> | null = null;
   const getDb = (): Promise<LocalDb> => {
     if (!dbPromise) {
       const p = deps.open();
       dbPromise = p;
-      p.catch(() => {
+      p.catch((e: unknown) => {
+        report('open', e);
         if (dbPromise === p) dbPromise = null;
       });
     }
@@ -42,6 +59,7 @@ export function createLocalApp(deps: LocalAppDeps) {
 
   return {
     getDb,
+    report,
     trigger,
     startLoop() {
       if (loop) return;
@@ -58,12 +76,22 @@ export function createLocalApp(deps: LocalAppDeps) {
     },
     /** Lokaal opslaan (rij + outbox in één transactie), daarna de sync aanzetten. */
     async saveRows(entries: readonly OutboxEntry[]): Promise<void> {
-      await writeRows(await getDb(), entries);
+      try {
+        await writeRows(await getDb(), entries);
+      } catch (e) {
+        report('write', e); // een mislukte open is al als 'open' gemeld
+        throw e;
+      }
       trigger();
     },
     /** Tijdstempel voor een nieuwe write (lokale klok + klokverschil met de server). */
     async stampNow(): Promise<string> {
-      return nowIso(await getDb(), deps.nowMs());
+      try {
+        return await nowIso(await getDb(), deps.nowMs());
+      } catch (e) {
+        report('read', e);
+        throw e;
+      }
     },
   };
 }

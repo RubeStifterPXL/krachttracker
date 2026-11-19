@@ -255,3 +255,15 @@ input.num {
 .stepper:has(input.num) {
   grid-template-columns: 3ch 56px 1fr 56px;
 }
+
+/* Lokale opslagfout: boven elk scherm, zelfde breedte als main. */
+.local-errors {
+  max-width: 528px;
+  margin: max(16px, env(safe-area-inset-top)) auto 0;
+}
+@media (max-width: 560px) {
+  .local-errors {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+}

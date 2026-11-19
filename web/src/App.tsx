@@ -2,11 +2,21 @@ import { useCallback, useEffect, useState } from 'react';
 import { authApi, knownLoggedIn } from './auth/api';
 import { AccountScreen, LoginScreen } from './auth/AuthScreens';
 import { authView, type AuthStatus } from './auth/state';
-import { startSync, useSyncResult } from './data/app-data';
+import { localErrors, startSync, useLocalErrors, useSyncResult } from './data/app-data';
+import { OP_LABEL } from './data/local-errors';
 import { Failures, LogScreen } from './log/LogScreen';
 import { TemplateEditor } from './templates/TemplateEditor';
 
 export function App() {
+  return (
+    <>
+      <LocalErrors />
+      <Screens />
+    </>
+  );
+}
+
+function Screens() {
   const [status, setStatus] = useState<AuthStatus | 'offline' | null>(null);
   const [page, setPage] = useState<'home' | 'account' | 'templates' | 'log'>('home');
 
@@ -114,6 +124,30 @@ function UpdateBanner() {
       <p>Nieuwe versie beschikbaar. Je sets zijn al opgeslagen.</p>
       <button className="primary" onClick={() => location.reload()}>
         Herladen
+      </button>
+    </section>
+  );
+}
+
+/**
+ * Lokale opslagfout (database openen, set opslaan, lezen): blijvend zichtbaar op ELK scherm,
+ * met de foutnaam, tot je hem wegklikt. Nooit stil (OFFLINE-BUGS.md punt 4).
+ */
+function LocalErrors() {
+  const list = useLocalErrors();
+  if (list.length === 0) return null;
+  return (
+    <section className="card local-errors" role="alert">
+      <h2 className="error">Opslagfout op dit toestel ({list.length})</h2>
+      {list.map((e, i) => (
+        <p key={`${e.at}-${i}`} className="small">
+          <strong>{OP_LABEL[e.op]}</strong>: {e.name}
+          {e.message ? ` — ${e.message}` : ''}{' '}
+          <span className="muted">({new Date(e.at).toLocaleTimeString('nl-BE')})</span>
+        </p>
+      ))}
+      <button className="small" onClick={() => localErrors.clear()}>
+        Wegklikken
       </button>
     </section>
   );

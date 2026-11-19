@@ -1,6 +1,7 @@
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { createLocalApp } from './local-app';
+import { createErrorLog, type LocalError } from './local-errors';
 import { openLocalDb, type LocalDb } from './store';
 import type { SyncResult } from './sync';
 
@@ -12,12 +13,23 @@ import type { SyncResult } from './sync';
 const listeners = new Set<(r: SyncResult) => void>();
 let lastResult: SyncResult | null = null;
 
+const safeStorage = (() => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+})();
+/** Mislukte open/write/read: Console + blijvende melding (overleeft herladen). */
+export const localErrors = createErrorLog(typeof window === 'undefined' ? null : safeStorage);
+
 const core = createLocalApp({
   open: () => openLocalDb(),
   fetch: (...a) => fetch(...a),
   nowMs: Date.now,
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  onLocalError: (op, e) => void localErrors.add(op, e),
   onResult: (r) => {
     lastResult = r;
     for (const l of listeners) l(r);
@@ -66,10 +78,13 @@ export function useLive<T>(
   useEffect(() => {
     let sub: { unsubscribe(): void } | undefined;
     let cancelled = false;
-    void getDb().then((db) => {
+    getDb().then((db) => {
       if (cancelled) return;
-      sub = liveQuery(() => query(db)).subscribe({ next: setValue, error: () => {} });
-    });
+      sub = liveQuery(() => query(db)).subscribe({
+        next: setValue,
+        error: (e: unknown) => core.report('read', e),
+      });
+    }, () => {}); // mislukte open: al gemeld door getDb
     return () => {
       cancelled = true;
       sub?.unsubscribe();
@@ -77,4 +92,10 @@ export function useLive<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deps komen van de aanroeper
   }, deps);
   return value;
+}
+
+export function useLocalErrors(): readonly LocalError[] {
+  const [list, setList] = useState(localErrors.list());
+  useEffect(() => localErrors.subscribe(setList), []);
+  return list;
 }

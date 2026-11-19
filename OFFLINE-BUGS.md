@@ -61,6 +61,28 @@ Wat precies faalt bij D (bv. een IndexedDB-transactie die wacht op de hangende s
 - **Niet bewezen:** wélke fout de open op de gsm gaf. Dat tonen pas de zichtbare fouten
   (stap 4) en de Console via chrome://inspect bij de volgende gsm-test.
 
+## Punt 4 (deels) — lokale opslagfouten zichtbaar: gedaan 2026-11-19
+
+- Elke mislukte database-open, lokale write of lees-query (useLive) → `console.error` met
+  de foutnaam + blijvende melding bovenaan ELK scherm ("Opslagfout op dit toestel"), met
+  foutnaam, boodschap en tijd. Staat ook in localStorage (`kt_local_errors`), dus
+  overleeft herladen; weg alleen via "Wegklikken". Geen extra tik in het normale pad.
+- Code: `web/src/data/local-errors.ts`, melden in `local-app.ts` (één keer per fout),
+  koppeling in `app-data.ts`, banner in `App.tsx`.
+- Tests: local-app (open → "open"/UnknownError, write → "write"/DatabaseClosedError),
+  local-errors (naam, Console, na herladen, zonder localStorage), app-data (koppeling).
+  Bewust gebroken op 3 plekken → telkens een test rood.
+- Rest van punt 4 (catch + melding per klik-handler, fout-toestand i.p.v. leeg scherm in
+  useLive) en punten 2, 3, 5–7 wachten tot na de gsm-test (beslissing Rube).
+
+## Terugrollen naar 3b (nagegaan, niets teruggerold)
+
+- 3b heeft geen Dexie en geen service worker; 4a gebruikt alleen ooit `db.version(1)`.
+  Terugrollen geeft dus GEEN VersionError (3b opent IndexedDB niet).
+- Wel: niet-gesynchroniseerde sets blijven onaangeroerd in IndexedDB staan tot 4a terug is,
+  en de 4a-service-worker kan de gecachte 4a-app blijven tonen tot de browser /sw.js opnieuw
+  controleert.
+
 ## Wat er nog moet gebeuren
 
 Elke stap test-first, bewust breken om te bewijzen dat de test faalt, en daarna een commit.

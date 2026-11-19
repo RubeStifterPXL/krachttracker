@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { getDb, saveRows, stampNow } from '../src/data/app-data';
+import { getDb, localErrors, saveRows, stampNow } from '../src/data/app-data';
 import { readOutbox } from '../src/data/store';
 
 /**
@@ -20,5 +20,19 @@ describe('app-data gebruikt de kern uit local-app', () => {
     expect(db.name).toBe('krachttracker');
     expect(await db.table('bodyweight').get('ad-1')).toBeTruthy();
     expect((await readOutbox(db)).map((e) => e.row.id)).toContain('ad-1');
+  });
+
+  // Laatste test: sluit de gedeelde database.
+  it('mislukte write via app-data → blijvende melding met de foutnaam', async () => {
+    (await getDb()).close();
+    await expect(
+      saveRows([
+        {
+          entity: 'bodyweight',
+          row: { id: 'ad-2', date: '2026-11-19', kg: 82, updatedAt: 'x', deletedAt: null },
+        },
+      ]),
+    ).rejects.toThrow();
+    expect(localErrors.list().map((e) => [e.op, e.name])).toEqual([['write', 'DatabaseClosedError']]);
   });
 });
