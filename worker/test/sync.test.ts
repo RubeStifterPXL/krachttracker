@@ -19,7 +19,7 @@ describe('sync: basis', () => {
   it('eerste pull geeft de seed-oefeningen en een cursor', async () => {
     const r = await sync({}, 0);
     expect(r.changes.exercises).toHaveLength(SEEDED_EXERCISES);
-    expect(r.cursor).toBe(2); // seed (1) + Nederlandse namen (2)
+    expect(r.cursor).toBe(3); // seed (1) + namen (2) + stapgrootte (3)
     expect(r.fullResync).toBe(false);
     expect(r.changes.exercises.find((e) => e.id === BENCH)).toMatchObject({
       name: 'Bench press (barbell)',

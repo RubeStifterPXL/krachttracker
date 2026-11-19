@@ -28,8 +28,19 @@ export function rangeIssues(range: RepRange, path: string): ValidationIssue[] {
 
 export function validateExerciseConfig(config: ExerciseConfig): Result<ExerciseConfig> {
   const issues: ValidationIssue[] = [];
-  if (!Number.isFinite(config.incrementKg) || config.incrementKg <= 0) {
-    issues.push(issue('incrementKg', 'increment_invalid', 'De stap moet groter dan 0 zijn.'));
+  // Stapgrootte voor progressie én de +/–-knoppen: > 0 en max. 2 decimalen (1 / 1,25 / 2,5 …).
+  if (
+    !Number.isFinite(config.incrementKg) ||
+    config.incrementKg <= 0 ||
+    Math.abs(config.incrementKg * 100 - Math.round(config.incrementKg * 100)) > 1e-9
+  ) {
+    issues.push(
+      issue(
+        'incrementKg',
+        'increment_invalid',
+        'De stap moet groter dan 0 zijn, met max. 2 decimalen.',
+      ),
+    );
   }
   if (!Number.isInteger(config.setCount) || config.setCount < 1) {
     issues.push(

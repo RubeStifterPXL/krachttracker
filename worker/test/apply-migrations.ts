@@ -28,8 +28,11 @@ const AUTH = [
 
 const seed = env.TEST_MIGRATIONS.find((m) => m.name.includes('seed_exercises'));
 if (!seed) throw new Error('seed-migratie niet gevonden');
-const seedNames = env.TEST_MIGRATIONS.find((m) => m.name.includes('seed_names'));
-if (!seedNames) throw new Error('naamsmigratie niet gevonden');
+// Migraties die de seed bijwerken (namen, stapgrootte): na de seed, in volgorde van naam.
+const seedFollowUps = env.TEST_MIGRATIONS.filter((m) =>
+  /seed_(names|increments)/.test(m.name),
+).sort((a, b) => a.name.localeCompare(b.name));
+if (seedFollowUps.length < 2) throw new Error('seed-vervolgmigraties niet gevonden');
 
 const sessionHash = await sha256Hex(TEST_SESSION_TOKEN);
 
@@ -41,7 +44,7 @@ beforeEach(async () => {
     env.DB.prepare('UPDATE sync_state SET seq = 0 WHERE id = 1'),
     env.DB.prepare('UPDATE auth_state SET registration_open = 1, enroll_failures = 0 WHERE id = 1'),
     ...seed.queries.map((q) => env.DB.prepare(q)),
-    ...seedNames.queries.map((q) => env.DB.prepare(q)),
+    ...seedFollowUps.flatMap((m) => m.queries.map((q) => env.DB.prepare(q))),
     env.DB.prepare(
       `INSERT INTO passkeys (id, public_key, counter, name, created_at)
        VALUES (?1, 'niet-echt', 0, 'testsessie', '2026-01-01T00:00:00.000Z')`,

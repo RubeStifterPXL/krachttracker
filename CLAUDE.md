@@ -241,3 +241,7 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   OEFENING en gelden dus in ALLE sjablonen waarin ze staat (progressie is globaal per
   oefening). Een sjabloondag bevat alleen de volgorde van oefeningen. De editor toont dat
   expliciet bij elke wijziging. Een zware en lichte variant = een eigen oefening (4b).
+- Stapgrootte (2026-11-19): het bestaande veld incrementKg (increment_kg) IS de stapgrootte,
+  zowel voor de progressie (verhogen/verlagen) als voor de +/–-knoppen; geen apart veld.
+  Validatie: > 0, max. 2 decimalen. Seed-standaard (migratie 0006): "(dumbbells)" = 2 kg,
+  al de rest 2,5 kg; eigen aanpassingen winnen. Aanpasbaar in de editor bij Sets/range.
