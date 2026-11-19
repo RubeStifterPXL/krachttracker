@@ -69,6 +69,7 @@ export function App() {
           <span className="muted small">offline</span>
         )}
       </header>
+      <UpdateBanner />
       <SyncStatus />
       <Failures />
       <button className="primary" onClick={() => setPage('log')}>
@@ -97,4 +98,23 @@ function SyncStatus() {
   if (r.reason === 'unauthorized')
     return <p className="error small">Opnieuw inloggen om te synchroniseren.</p>;
   return <p className="error small">Serverfout ({r.status}); nieuwe poging volgt.</p>;
+}
+
+/** Nieuwe versie geïnstalleerd tijdens een lopende training: jij kiest wanneer je herlaadt. */
+function UpdateBanner() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const on = () => setShow(true);
+    window.addEventListener('kt-update', on);
+    return () => window.removeEventListener('kt-update', on);
+  }, []);
+  if (!show) return null;
+  return (
+    <section className="card" role="status">
+      <p>Nieuwe versie beschikbaar. Je sets zijn al opgeslagen.</p>
+      <button className="primary" onClick={() => location.reload()}>
+        Herladen
+      </button>
+    </section>
+  );
 }

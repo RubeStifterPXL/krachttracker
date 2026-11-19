@@ -236,7 +236,16 @@ bevestiging) gedeployd vóór de volgende:
   4. Service worker volgens de regels hieronder (precache app-shell, `/api/*` network-only,
      nieuwe versie vervangt de oude), installeerbaar (manifest, iconen).
   5. Deploy + test op de gsm in vliegtuigmodus.
-  OPEN VRAAG (vóór stap 3): waar komt het eerste sjabloon vandaan? Sjabloonbeheer is 4b.
+  Beslist (2026-11-19): minimale sjablooneditor in 4a (dag aanmaken, oefening toevoegen en
+  verwijderen, sets + één range + stapgrootte per oefening; geldt in alle sjablonen).
+  Stand 2026-11-19 (lokaal, op `fase-4-pwa`): stap 1–4 klaar.
+  - Lokaal getest in de browser tegen de echte Worker: sjabloon maken, training starten,
+    sets loggen (+/– op de stap, W-opwarmsets), herladen = training loopt door.
+  - Service worker getest met de gebouwde app (`vite preview`, launch-config `web-preview`):
+    server gestopt → app opent uit de cache, set offline gelogd, server terug → set synct.
+  - Les: de assetserver stuurt `Vary: Origin`; zonder `ignoreVary` vond de SW de bundel
+    offline niet (lege pagina). Regressietest in web/test/sw-routing.test.ts.
+  Nog: stap 5 (migratie 0006 remote, deploy, test op de gsm in vliegtuigmodus).
 - **4b:** beheer van oefeningen en sjablonen (incl. toggle "zelfde range voor alle sets")
   + startgewicht per oefening.
 - **4c:** historie per oefening met PR's en volume.
