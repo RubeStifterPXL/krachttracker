@@ -6,6 +6,7 @@ import { localErrors, startSync, useLocalErrors, useSyncResult } from './data/ap
 import { OP_LABEL } from './data/local-errors';
 import { Failures, LogScreen } from './log/LogScreen';
 import { TemplateEditor } from './templates/TemplateEditor';
+import { DataScreen } from './transfer/DataScreen';
 
 export function App() {
   return (
@@ -18,7 +19,7 @@ export function App() {
 
 function Screens() {
   const [status, setStatus] = useState<AuthStatus | 'offline' | null>(null);
-  const [page, setPage] = useState<'home' | 'account' | 'templates' | 'log'>('home');
+  const [page, setPage] = useState<'home' | 'account' | 'templates' | 'log' | 'data'>('home');
 
   const refresh = useCallback(
     () =>
@@ -66,6 +67,7 @@ function Screens() {
 
   if (page === 'log') return <LogScreen onBack={() => setPage('home')} />;
   if (page === 'templates') return <TemplateEditor onBack={() => setPage('home')} />;
+  if (page === 'data') return <DataScreen onBack={() => setPage('home')} />;
 
   return (
     <main className="auth">
@@ -87,6 +89,9 @@ function Screens() {
       </button>
       <button className="secondary" onClick={() => setPage('templates')}>
         Sjablonen
+      </button>
+      <button className="link" onClick={() => setPage('data')}>
+        Gegevens (export / import)
       </button>
     </main>
   );

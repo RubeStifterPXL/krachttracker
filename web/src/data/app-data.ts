@@ -78,13 +78,16 @@ export function useLive<T>(
   useEffect(() => {
     let sub: { unsubscribe(): void } | undefined;
     let cancelled = false;
-    getDb().then((db) => {
-      if (cancelled) return;
-      sub = liveQuery(() => query(db)).subscribe({
-        next: setValue,
-        error: (e: unknown) => core.report('read', e),
-      });
-    }, () => {}); // mislukte open: al gemeld door getDb
+    getDb().then(
+      (db) => {
+        if (cancelled) return;
+        sub = liveQuery(() => query(db)).subscribe({
+          next: setValue,
+          error: (e: unknown) => core.report('read', e),
+        });
+      },
+      () => {},
+    ); // mislukte open: al gemeld door getDb
     return () => {
       cancelled = true;
       sub?.unsubscribe();

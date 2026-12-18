@@ -36,60 +36,67 @@ describe('lokale writes zijn onafhankelijk van sync en netwerk', () => {
    * en faalt de test op zijn time-out (alleen vangnet, geen gemeten grens).
    */
   for (const variant of ['fetch', 'body'] as const) {
-    it(`sync hangt (${variant}) → write klaar terwijl de sync nog openstaat, staat na herladen in Dexie`, { timeout: 2_000 }, async () => {
-      const dbName = name();
-      let release!: () => void;
-      const gate = new Promise<void>((r) => (release = r));
-      let fetchStarted = false;
-      let syncSettled = false;
-      const fetchFn = (async () => {
-        fetchStarted = true;
-        if (variant === 'fetch') {
-          await gate;
-          throw new TypeError('Failed to fetch');
-        }
-        return new Response(
-          new ReadableStream({
-            async pull(c) {
-              await gate;
-              c.error(new TypeError('network'));
-            },
-          }),
-          { status: 200 },
-        );
-      }) as typeof fetch;
-      const a = createLocalApp({
-        open: () => openLocalDb(dbName),
-        fetch: fetchFn,
-        nowMs: () => Date.parse('2026-11-19T09:00:00.000Z'),
-        setTimer: () => 0,
-        clearTimer: () => {},
-        onResult: () => (syncSettled = true),
-      });
-      a.startLoop();
-      a.trigger();
-      await a.getDb();
-      while (!fetchStarted) await new Promise((r) => setTimeout(r, 0));
+    it(
+      `sync hangt (${variant}) → write klaar terwijl de sync nog openstaat, staat na herladen in Dexie`,
+      { timeout: 2_000 },
+      async () => {
+        const dbName = name();
+        let release!: () => void;
+        const gate = new Promise<void>((r) => (release = r));
+        let fetchStarted = false;
+        let syncSettled = false;
+        const fetchFn = (async () => {
+          fetchStarted = true;
+          if (variant === 'fetch') {
+            await gate;
+            throw new TypeError('Failed to fetch');
+          }
+          return new Response(
+            new ReadableStream({
+              async pull(c) {
+                await gate;
+                c.error(new TypeError('network'));
+              },
+            }),
+            { status: 200 },
+          );
+        }) as typeof fetch;
+        const a = createLocalApp({
+          open: () => openLocalDb(dbName),
+          fetch: fetchFn,
+          nowMs: () => Date.parse('2026-11-19T09:00:00.000Z'),
+          setTimer: () => 0,
+          clearTimer: () => {},
+          onResult: () => (syncSettled = true),
+        });
+        a.startLoop();
+        a.trigger();
+        await a.getDb();
+        while (!fetchStarted) await new Promise((r) => setTimeout(r, 0));
 
-      await a.stampNow();
-      await a.saveRows([bw('s1')]);
-      await a.saveRows([bw('s2')]);
-      expect(syncSettled).toBe(false); // de sync-ronde staat nog open
+        await a.stampNow();
+        await a.saveRows([bw('s1')]);
+        await a.saveRows([bw('s2')]);
+        expect(syncSettled).toBe(false); // de sync-ronde staat nog open
 
-      const reopened = await openLocalDb(dbName); // "herladen"
-      expect(await reopened.table('bodyweight').get('s2')).toBeTruthy();
-      expect((await readOutbox(reopened)).map((e) => e.row.id).sort()).toEqual(['s1', 's2']);
-      release();
-    });
+        const reopened = await openLocalDb(dbName); // "herladen"
+        expect(await reopened.table('bodyweight').get('s2')).toBeTruthy();
+        expect((await readOutbox(reopened)).map((e) => e.row.id).sort()).toEqual(['s1', 's2']);
+        release();
+      },
+    );
   }
 
   it('openen mislukt één keer → de volgende write probeert opnieuw en lukt', async () => {
     const dbName = name();
     let attempts = 0;
-    const a = app(async () => {
-      if (++attempts === 1) throw new Error('UnknownError (eenmalig)');
-      return openLocalDb(dbName);
-    }, never as typeof fetch);
+    const a = app(
+      async () => {
+        if (++attempts === 1) throw new Error('UnknownError (eenmalig)');
+        return openLocalDb(dbName);
+      },
+      never as typeof fetch,
+    );
     await expect(a.saveRows([bw('s1')])).rejects.toThrow('eenmalig');
     await a.saveRows([bw('s2')]);
     expect(await (await openLocalDb(dbName)).table('bodyweight').get('s2')).toBeTruthy();
@@ -107,12 +114,9 @@ describe('lokale writes zijn onafhankelijk van sync en netwerk', () => {
 
   it('een sync die faalt of gooit, laat saveRows nooit falen', async () => {
     const dbName = name();
-    const a = app(
-      () => openLocalDb(dbName),
-      (() => {
-        throw new Error('fetch kapot');
-      }) as typeof fetch,
-    );
+    const a = app(() => openLocalDb(dbName), (() => {
+      throw new Error('fetch kapot');
+    }) as typeof fetch);
     a.startLoop();
     await a.saveRows([bw('s1')]);
     expect(await (await openLocalDb(dbName)).table('bodyweight').get('s1')).toBeTruthy();

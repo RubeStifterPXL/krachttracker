@@ -279,6 +279,25 @@ Details:
 - ✅ Gewicht en metingen loggen; grafieken tonen correct 7-daags gemiddelde;
   export CSV/JSON is opnieuw te importeren (round-trip identiek);
   invoer accepteert `,` en `.`.
+- **Stand 2026-12-18 (branch `fase-5-export`, vertrekt van `fase-6-mcp-lezen`): export en
+  import klaar**, nog niet in productie. Gewicht/metingen/batch-UI volgen nog.
+  - Formaat (`core/src/export.ts`, puur): JSON = één bestand met alle tabellen; CSV = ZIP
+    (`core/src/zip.ts`, zonder afhankelijkheden) met één CSV per tabel, voor Excel (BE):
+    BOM, `;`, decimale komma, lijsten/objecten als JSON in de cel, leeg = null. Altijd
+    inclusief tombstones, zodat export → import exact dezelfde data geeft.
+  - Import (.json, de CSV-ZIP of losse CSV's, ook met `,` als scheidingsteken): elke rij
+    door `parseRow`; ongeldige rijen worden getoond en NIET geïmporteerd, de rest wel.
+    Daarna last-write-wins tegen de lokale versie (`planImport`): een oudere export
+    overschrijft nooit nieuwere data, dubbel importeren verandert niets. Opslaan via
+    `saveRows`, dus het gaat mee met de sync.
+  - Scherm "Gegevens" (startscherm → "Gegevens (export / import)"), werkt offline.
+  - Tests: 14 in /core (round-trip JSON en CSV met lastige tekst, LWW, ZIP met CRC),
+    5 in /web op fake-indexeddb (toestel A → toestel B identiek). Bewust gebroken op 3
+    plekken → rood. In de browser getest: export 73 rijen (JSON + ZIP), herimport = 146
+    ongewijzigd, nieuwe meting via import → op de server, ongeldige rij zichtbaar gemeld,
+    tombstone via import → weg op de server; geen consolefouten.
+  - Bekend: meldingen van zod zijn deels Engels (bv. "Too small"), zoals al in de
+    foutenlijst van de sync.
 
 ## Fase 6 — Volledige MCP-toolset
 - Alle LEEStools uit CLAUDE.md, op dezelfde `/core` + D1-laag (via `readOnlyDb`).

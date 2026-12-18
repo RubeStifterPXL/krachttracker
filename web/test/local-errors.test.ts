@@ -4,7 +4,10 @@ import { createErrorLog } from '../src/data/local-errors';
 /** Lokale opslagfouten: in de Console én blijvend in de UI, ook na herladen. */
 function memoryStorage() {
   const m = new Map<string, string>();
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+  };
 }
 
 describe('lokale foutenlijst', () => {
@@ -12,7 +15,9 @@ describe('lokale foutenlijst', () => {
     const storage = memoryStorage();
     const logged: unknown[][] = [];
     const log = createErrorLog(storage, (...a) => logged.push(a));
-    const err = Object.assign(new Error('Database has been closed'), { name: 'DatabaseClosedError' });
+    const err = Object.assign(new Error('Database has been closed'), {
+      name: 'DatabaseClosedError',
+    });
     log.add('write', err, '2026-11-19T10:00:00.000Z');
     expect(log.list()).toEqual([
       {

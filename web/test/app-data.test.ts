@@ -33,6 +33,8 @@ describe('app-data gebruikt de kern uit local-app', () => {
         },
       ]),
     ).rejects.toThrow();
-    expect(localErrors.list().map((e) => [e.op, e.name])).toEqual([['write', 'DatabaseClosedError']]);
+    expect(localErrors.list().map((e) => [e.op, e.name])).toEqual([
+      ['write', 'DatabaseClosedError'],
+    ]);
   });
 });

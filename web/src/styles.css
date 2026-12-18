@@ -267,3 +267,27 @@ input.num {
     margin-right: 16px;
   }
 }
+
+/* Bestand kiezen (Gegevens): label in de vorm van een knop, het echte input onzichtbaar. */
+label.file-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  border-radius: 12px;
+  width: 100%;
+  border: 1px solid var(--line);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+label.file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+label.file-button:focus-within {
+  outline: 2px solid var(--accent);
+}
