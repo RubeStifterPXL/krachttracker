@@ -120,6 +120,39 @@ try {
     `8. get_next_targets: ${t.exercise.name}: ${t.targets.map((x) => x.line).join(' | ')}`,
   );
 
+  // Fase 6: elke leestool één keer, met de standaardwaarden (zoals Claude ze aanroept).
+  for (const [name, args] of [
+    ['list_templates', {}],
+    ['get_exercise_history', { exercise: 'bench' }],
+    ['get_prs', { exercise: 'bench' }],
+    ['get_workouts', {}],
+    ['get_weekly_volume', {}],
+    ['get_bodyweight', {}],
+    ['get_phases', {}],
+    ['get_measurements', {}],
+    [
+      'calculate_batch',
+      {
+        total_g: 300,
+        ingredients: [
+          { name: 'citrulline malaat', gramsPerServing: 10 },
+          { name: 'beta-alanine', gramsPerServing: 3.2 },
+          { name: 'taurine', gramsPerServing: 2.5 },
+          { name: 'tyrosine', gramsPerServing: 1.8 },
+        ],
+      },
+    ],
+  ]) {
+    const r = await client.callTool({ name, arguments: args });
+    if (r.isError) failed = true;
+    // Alleen de vorm (sleutels en aantallen), nooit de inhoud.
+    const data = JSON.parse(r.content[0].text);
+    const shape = Object.entries(data)
+      .map(([k, v]) => (Array.isArray(v) ? `${k}[${v.length}]` : k))
+      .join(', ');
+    console.warn(`   ${name}: ${r.isError ? 'FOUT' : 'ok'} (${shape})`);
+  }
+
   const write = await client
     .callTool({ name: 'log_set', arguments: { weightKg: 100, reps: 5 } })
     .then((r) => (r.isError ? 'geweigerd (isError)' : 'NIET geweigerd'))

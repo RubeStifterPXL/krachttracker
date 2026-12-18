@@ -257,7 +257,20 @@ describe('MCP is ALLEEN LEZEND: schrijven is onmogelijk', () => {
     const token = await accessToken();
     const { result } = await mcpJson(token, 'tools/list');
     const tools = result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[];
-    expect(tools.map((t) => t.name).sort()).toEqual(['get_next_targets', 'list_exercises', 'ping']);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'calculate_batch',
+      'get_bodyweight',
+      'get_exercise_history',
+      'get_measurements',
+      'get_next_targets',
+      'get_phases',
+      'get_prs',
+      'get_weekly_volume',
+      'get_workouts',
+      'list_exercises',
+      'list_templates',
+      'ping',
+    ]);
     for (const t of tools) expect(t.annotations?.readOnlyHint, t.name).toBe(true);
     expect(tools.map((t) => t.name).join(' ')).not.toMatch(/log|create|update|delete|set_|write/);
   });

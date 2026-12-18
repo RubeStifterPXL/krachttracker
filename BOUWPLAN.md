@@ -283,6 +283,21 @@ Details:
 ## Fase 6 — Volledige MCP-toolset
 - Alle LEEStools uit CLAUDE.md, op dezelfde `/core` + D1-laag (via `readOnlyDb`).
   Schrijftools pas na een nieuwe, expliciete beslissing (CLAUDE.md: MCP v1 alleen lezend).
+- **Stand 2026-12-18 (branch `fase-6-mcp-lezen`, vertrekt van `fase-7-backup`):** alle
+  leestools gebouwd, nog niet in productie. 12 tools, allemaal `readOnlyHint`:
+  `ping`, `list_exercises`, `list_templates` (nieuw: schema's met dagen en oefeningen),
+  `get_next_targets` (`exercise` OF `template_day`, naam/schema+naam/id/deelstring),
+  `get_exercise_history`, `get_prs`, `get_workouts` (from/to, standaard 30 dagen, datum in
+  Brusselse tijd), `get_weekly_volume` (ISO-week, standaard deze week), `get_bodyweight`
+  (7-daags gemiddelde), `get_phases` ("ligt mijn cut op schema?": tempo/week, `onTrack`,
+  weken tot doel), `get_measurements`, `calculate_batch` (formule op naam of losse
+  ingrediënten; rekent alleen).
+  - De leeslogica zit nu in `worker/src/reads.ts`, gedeeld door de REST-API en MCP: tests
+    bewijzen dat elke tool exact hetzelfde antwoordt als de app (`worker/test/mcp-tools.test.ts`).
+  - Bewust gebroken (UTC i.p.v. Brussel, geen deelstring, from > to) → telkens rood.
+  - `npm run mcp:smoke` (officiële MCP-client + echte OAuth tegen `npm run dev`) roept elke
+    tool aan: alles ok, schrijfpoging geweigerd.
+  - Nog: deploy (na fase 4 en 7), dan in claude.ai de twee "Done when"-vragen stellen.
 - Connector-toegangen tonen + intrekken in Account (2026-11-18): lijst van OAuth-grants
   (client, sinds, laatst gebruikt) via `OAUTH_PROVIDER.listUserGrants('rube')`, knop
   "Intrekken" via `revokeGrant` (trekt ook de tokens in). Let op: een passkey verwijderen

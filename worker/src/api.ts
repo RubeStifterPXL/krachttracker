@@ -1,49 +1,27 @@
-import {
-  addDays,
-  calculateBatch,
-  canonicalHistory,
-  CORE_VERSION,
-  formatTargetLine,
-  isoWeekOf,
-  isoWeekRange,
-  isValidLocalDate,
-  movingAverage7,
-  nextTargets,
-  phaseProgress,
-  phaseZones,
-  prsByReps,
-  toLocalDate,
-  weeklyVolume,
-  type ExerciseRow,
-  type LoggedSet,
-  type MuscleMap,
-} from '@fit/core';
+import { calculateBatch, CORE_VERSION, isValidLocalDate } from '@fit/core';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { badRequest, notFound, type App } from './app';
 import { auth } from './auth/routes';
 import { appConfig } from './config';
 import { getSession } from './auth/session';
-import { getLive, listLive, loadLoggedSets } from './db/queries';
+import { getLive, listLive } from './db/queries';
+import {
+  bodyweightRange,
+  exerciseHistory,
+  exercisePrs,
+  exerciseTargets,
+  isValidIsoWeek,
+  measurementsRange,
+  phasesWithProgress,
+  resolveRange,
+  templateDayTargets,
+  weekVolume,
+} from './reads';
 import { parseSyncRequest, runSync, SyncInputError } from './sync';
-
-function today(): string {
-  return toLocalDate(new Date().toISOString());
-}
-
-function targetsFor(exercise: ExerciseRow, history: readonly LoggedSet[]) {
-  return nextTargets(exercise, history).map((t) => ({ ...t, line: formatTargetLine(t) }));
-}
 
 const dateParam = z.string().refine(isValidLocalDate, { message: "Verwacht 'YYYY-MM-DD'." });
 const rangeQuery = z.object({ from: dateParam.optional(), to: dateParam.optional() });
-
-/** Standaard: de laatste 90 dagen t/m vandaag (Brussel). */
-function resolveRange(q: { from?: string | undefined; to?: string | undefined }) {
-  const to = q.to ?? today();
-  const from = q.from ?? addDays(to, -90);
-  return { from, to };
-}
 
 export const api = new Hono<App>().basePath('/api');
 
@@ -140,106 +118,34 @@ api.get('/exercises/:id', async (c) => {
 
 api.get('/exercises/:id/targets', async (c) => {
   const exercise = await getLive(c.env.DB, 'exercises', c.req.param('id'));
-  if (!exercise) return notFound(c, 'Oefening');
-  const history = await loadLoggedSets(c.env.DB, { exerciseIds: [exercise.id] });
-  return c.json({
-    exercise: { id: exercise.id, name: exercise.name },
-    targets: targetsFor(exercise, history),
-  });
+  return exercise ? c.json(await exerciseTargets(c.env.DB, exercise)) : notFound(c, 'Oefening');
 });
 
 /** Historie per sessie (nieuwste eerst), mét reps en opwarmsets — niet voor het logscherm. */
 api.get('/exercises/:id/history', async (c) => {
   const exercise = await getLive(c.env.DB, 'exercises', c.req.param('id'));
-  if (!exercise) return notFound(c, 'Oefening');
-  const sets = canonicalHistory(await loadLoggedSets(c.env.DB, { exerciseIds: [exercise.id] }));
-
-  const sessions = new Map<
-    string,
-    { sessionId: string; startedAt: string; date: string; sets: unknown[] }
-  >();
-  for (const s of sets) {
-    let entry = sessions.get(s.sessionId);
-    if (!entry) {
-      entry = {
-        sessionId: s.sessionId,
-        startedAt: s.sessionStartedAt,
-        date: toLocalDate(s.sessionStartedAt),
-        sets: [],
-      };
-      sessions.set(s.sessionId, entry);
-    }
-    entry.sets.push({
-      id: s.id,
-      label: `${s.isWarmup ? 'W' : 'S'}${s.setNumber}`,
-      setNumber: s.setNumber,
-      isWarmup: s.isWarmup,
-      weightKg: s.weightKg,
-      reps: s.reps,
-      rir: s.rir,
-      note: s.note,
-      range: s.range,
-    });
-  }
-  return c.json({
-    exercise: { id: exercise.id, name: exercise.name },
-    sessions: [...sessions.values()].reverse(),
-  });
+  return exercise ? c.json(await exerciseHistory(c.env.DB, exercise)) : notFound(c, 'Oefening');
 });
 
 api.get('/exercises/:id/prs', async (c) => {
   const exercise = await getLive(c.env.DB, 'exercises', c.req.param('id'));
-  if (!exercise) return notFound(c, 'Oefening');
-  const history = await loadLoggedSets(c.env.DB, { exerciseIds: [exercise.id] });
-  return c.json({
-    exercise: { id: exercise.id, name: exercise.name },
-    prs: prsByReps(exercise.id, history),
-  });
+  return exercise ? c.json(await exercisePrs(c.env.DB, exercise)) : notFound(c, 'Oefening');
 });
 
 /** Doelen voor alle oefeningen van een sjabloondag, in de volgorde van die dag. */
 api.get('/template-days/:id/targets', async (c) => {
   const day = await getLive(c.env.DB, 'templateDays', c.req.param('id'));
-  if (!day) return notFound(c, 'Sjabloondag');
-
-  const exercises = await listLive(
-    c.env.DB,
-    'exercises',
-    'AND id IN (SELECT value FROM json_each(?1))',
-    [JSON.stringify(day.exerciseIds)],
-  );
-  const byId = new Map(exercises.map((e) => [e.id, e]));
-  const history = await loadLoggedSets(c.env.DB, { exerciseIds: day.exerciseIds });
-
-  return c.json({
-    day: { id: day.id, name: day.name, templateId: day.templateId },
-    exercises: day.exerciseIds.flatMap((id) => {
-      const exercise = byId.get(id);
-      return exercise
-        ? [{ id: exercise.id, name: exercise.name, targets: targetsFor(exercise, history) }]
-        : [];
-    }),
-  });
+  return day ? c.json(await templateDayTargets(c.env.DB, day)) : notFound(c, 'Sjabloondag');
 });
 
 // ── Statistieken ──────────────────────────────────────────────────────────────
 
 api.get('/volume', async (c) => {
-  const week = c.req.query('week') ?? isoWeekOf(today());
-  let range: { start: string; end: string };
-  try {
-    range = isoWeekRange(week);
-  } catch {
+  const week = c.req.query('week');
+  if (week !== undefined && !isValidIsoWeek(week)) {
     return badRequest(c, "Verwacht ?week=YYYY-Www, bv. '2026-W47'.");
   }
-  // Ruime UTC-grenzen; /core bepaalt de week exact in Brusselse tijd.
-  const sets = await loadLoggedSets(c.env.DB, {
-    startedFrom: `${addDays(range.start, -1)}T00:00:00.000Z`,
-    startedBefore: `${addDays(range.end, 2)}T00:00:00.000Z`,
-  });
-  const exercises = await listLive(c.env.DB, 'exercises');
-  const muscles: MuscleMap = Object.fromEntries(exercises.map((e) => [e.id, e]));
-  return c.json({ week, ...range, volume: weeklyVolume(sets, muscles, week) });
+  return c.json(await weekVolume(c.env.DB, week));
 });
 
 // ── Lichaam ───────────────────────────────────────────────────────────────────
@@ -248,36 +154,16 @@ api.get('/bodyweight', async (c) => {
   const q = rangeQuery.safeParse(c.req.query());
   if (!q.success) return badRequest(c, 'Ongeldige datum.', q.error.issues);
   const { from, to } = resolveRange(q.data);
-  // 6 dagen extra zodat het 7-daags gemiddelde op `from` ook klopt.
-  const rows = await listLive(c.env.DB, 'bodyweight', 'AND date >= ?1 AND date <= ?2', [
-    addDays(from, -6),
-    to,
-  ]);
-  const points = movingAverage7(rows).filter((p) => p.date >= from);
-  return c.json({ from, to, points });
+  return c.json(await bodyweightRange(c.env.DB, from, to));
 });
 
-api.get('/phases', async (c) => {
-  const [phases, weights] = await Promise.all([
-    listLive(c.env.DB, 'phases'),
-    listLive(c.env.DB, 'bodyweight'),
-  ]);
-  const zones = phaseZones(phases, today());
-  return c.json(zones.map((zone) => ({ ...zone, progress: phaseProgress(zone, weights) })));
-});
+api.get('/phases', async (c) => c.json(await phasesWithProgress(c.env.DB)));
 
 api.get('/measurements', async (c) => {
   const q = rangeQuery.extend({ site: z.string().optional() }).safeParse(c.req.query());
   if (!q.success) return badRequest(c, 'Ongeldige parameters.', q.error.issues);
   const { from, to } = resolveRange(q.data);
-  const binds: unknown[] = [from, to];
-  let where = 'AND date >= ?1 AND date <= ?2';
-  if (q.data.site) {
-    binds.push(q.data.site);
-    where += ' AND site = ?3';
-  }
-  const rows = await listLive(c.env.DB, 'measurements', `${where} ORDER BY date, site`, binds);
-  return c.json({ from, to, measurements: rows });
+  return c.json(await measurementsRange(c.env.DB, from, to, q.data.site));
 });
 
 // ── Supplementen ──────────────────────────────────────────────────────────────
