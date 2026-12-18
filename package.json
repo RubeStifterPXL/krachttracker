@@ -29,7 +29,9 @@
     "dev:session": "node worker/scripts/dev-session.mjs",
     "mcp:smoke": "node worker/scripts/mcp-smoke.mjs",
     "revoke-oauth": "node worker/scripts/revoke-oauth.mjs",
-    "revoke-oauth:remote": "node worker/scripts/revoke-oauth.mjs --remote"
+    "revoke-oauth:remote": "node worker/scripts/revoke-oauth.mjs --remote",
+    "restore": "node worker/scripts/backup-restore.mjs",
+    "restore:remote": "node worker/scripts/backup-restore.mjs --remote"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

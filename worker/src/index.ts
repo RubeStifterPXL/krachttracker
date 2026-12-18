@@ -1,5 +1,6 @@
 import { OAuthProvider, type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider';
 import { api } from './api';
+import { runBackup } from './backup';
 import { appConfig, hostAllowed } from './config';
 import type { Env } from './env';
 import { clientIp, hitRateLimit, LIMITS, type RateLimitRule } from './auth/ratelimit';
@@ -121,7 +122,12 @@ export default {
     return providerFor(env).fetch(request, env, ctx);
   },
 
-  async scheduled(_controller, _env, _ctx): Promise<void> {
-    // Fase 7: wekelijkse JSON-export naar KV (BACKUP_KV), laatste 8 versies.
+  /** Wekelijkse back-up (cron maandag 03:00 UTC) naar BACKUP_KV, laatste 8 versies. */
+  async scheduled(controller, env, _ctx): Promise<void> {
+    const result = await runBackup(env.DB, env.BACKUP_KV, controller.scheduledTime);
+    // Alleen aantallen, nooit inhoud.
+    console.warn(
+      `Back-up ${result.key}: ${result.rows} rijen, ${result.bytes} bytes, ${result.pruned} oude versie(s) gewist.`,
+    );
   },
 } satisfies ExportedHandler<Env>;

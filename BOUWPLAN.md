@@ -134,7 +134,7 @@ Elke fase eindigt met een testbaar resultaat (✅).
 ### ✅ OVERDRACHT — stand na fase 3b (2026-11-19)
 **Productie draait:** https://krachttracker.rubestifter.workers.dev, Worker-versie
 `7b1cafbd-76b5-4fae-927b-bce6175d6f6d` (= `main` na de merge van `fase-3b-mcp`).
-Repo: https://github.com/RubeStifterPXL/krachttracker (privé). Commits op het noreply-adres
+Repo: https://github.com/RubeStifterPXL/krachttracker (PUBLIEK: geen secrets of persoonlijke data committen). Commits op het noreply-adres
 `192422798+RubeStifterPXL@users.noreply.github.com` (`git config user.email` lokaal).
 `npm run check`: 329 tests groen.
 
@@ -307,9 +307,37 @@ Details:
   Sleutel per versie (bv. `backup:2026-11-23T03:00:00Z`); na het schrijven worden alle
   versies behalve de laatste 8 gewist. GEEN R2 (vraagt een betaalmethode; beslissing
   2026-11-18). Grootte bewaken: KV-waarde max. 25 MiB (ruim voldoende voor 1 gebruiker).
-- Restore-script `npm run restore -- [--remote] [versie]`: leest een versie uit
-  `BACKUP_KV` en zet ze terug via hetzelfde upsert-pad (last-write-wins). Daarna geeft
-  een onbekende cursor `fullResync: true` en pushen toestellen hun nieuwere rijen opnieuw.
+- Restore-script `npm run restore` (lokaal) / `npm run restore:remote` (productie): kiest
+  een versie uit `BACKUP_KV` (standaard de nieuwste) en zet ze terug. Daarna geeft een
+  onbekende cursor `fullResync: true` en pushen toestellen hun nieuwere rijen opnieuw.
 - Restore één keer ECHT getest op een lege D1 (lokaal én remote), met vergelijking van
   het aantal rijen per tabel voor en na.
 - PWA installeren op gsm; "Done when"-checklist afwerken.
+
+### Stand fase 7 (2026-12-18, branch `fase-7-backup`, vertrekt van `fase-4-pwa`)
+Back-up en restore zijn gebouwd en lokaal echt getest; nog niet in productie.
+- **Formaat = exacte kopie van de database**, niet de fase 5-export (die bestaat nog niet en
+  is voor de gebruiker bedoeld). Per gesyncte tabel de ruwe D1-rijen (incl. tombstones en
+  `server_seq`) plus de cursor (`sync_state.seq`), in één D1-batch (consistente
+  momentopname). Code: `worker/src/backup.ts` (cron), `worker/scripts/backup-format.mjs`
+  (puur: formaat, controle, opruimen, restore-SQL), `worker/scripts/backup-restore.mjs`.
+- **Restore alleen in een lege database** (enkel de seed): geen rijen buiten `exercises` en
+  een cursor ≤ die van de back-up, anders weigert het script. De rijen krijgen hun
+  ORIGINELE `server_seq` terug en de cursor wordt die van de back-up. Waarom niet via
+  `runSync` (nieuwe seq): een toestel dat ná de back-up synchroniseerde, kan dan op een
+  cursor staan die de herstelde database "kent", krijgt geen `fullResync` en pusht zijn
+  nieuwere rijen nooit opnieuw. Met de originele cursor geldt: toestel achter → gewone
+  pull; toestel voor → `fullResync` en alles komt terug (test in `worker/test/backup.test.ts`).
+- Bij gelijke `updated_at` wint de back-up (dan is het een seed-rij, ook haar `server_seq`
+  wordt een exacte kopie); een seed-rij die in de migraties nieuwer is, blijft staan.
+- SQL per statement ≤ 90 000 bytes (D1-limiet 100 000); kolom- en tabelnamen gecontroleerd,
+  waarden als JSON-letterlijke in `json_each` (aanhalingstekens getest).
+- Na het schrijven: alle `backup:`-sleutels behalve de nieuwste 8 weg; andere sleutels nooit.
+  Te groot (> 25 MiB) = fout, niets geschreven en niets gewist. Log: alleen aantallen.
+- ✅ Lokaal echt getest (2026-12-18): `wrangler dev --test-scheduled` op de dev-database →
+  cron schreef `backup:…` (73 rijen, 23 kB); verse D1 (`migrations apply` in een lege map)
+  → restore met `--persist-to` → aantallen én inhoud van alle 9 tabellen identiek aan de
+  dev-database, cursor 68 = 68; tweede restore op dezelfde database geweigerd.
+- Nog: deploy (na bevestiging), eerste echte cron in productie afwachten (of de cron één
+  keer handmatig laten lopen), en de remote restore-test op een LEGE tweede D1 (moet
+  aangemaakt worden in Cloudflare: alleen na bevestiging, daarna weer verwijderen).

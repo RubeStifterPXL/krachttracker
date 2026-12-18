@@ -213,6 +213,15 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   JSON-export naar Workers KV (aparte namespace BACKUP_KV) en bewaart de laatste 8 versies.
   Plus een restore-script dat één keer echt getest wordt. (KV gratis: 1 GB opslag,
   1000 writes/dag, max. 25 MiB per waarde.)
+- Back-upformaat en restore (2026-12-18): een back-up is een EXACTE kopie van de gesyncte
+  tabellen (ruwe rijen incl. tombstones en server_seq) + de cursor. Restore
+  (`npm run restore` / `npm run restore:remote`) alleen in een LEGE database (enkel seed,
+  cursor ≤ die van de back-up); rijen krijgen hun originele server_seq en de cursor wordt
+  die van de back-up. Zo krijgt elk toestel dat ná de back-up synchroniseerde fullResync.
+  Details in BOUWPLAN (fase 7).
+- Repo (2026-12-18): github.com/RubeStifterPXL/krachttracker is PUBLIEK. Claude mag vrij
+  pushen (akkoord Rube); deploy en Cloudflare-acties blijven bevestiging vragen. Nooit
+  secrets, productie-codes of persoonlijke data committen.
 - Productie (2026-11-18): https://krachttracker.rubestifter.workers.dev
   (APP_ORIGIN = die URL, RP_ID = krachttracker.rubestifter.workers.dev).
 - Tooling: alleen wrangler. Geen Cloudflare-MCP, geen andere CLI's of extra plugins.
