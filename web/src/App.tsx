@@ -10,6 +10,9 @@ import { DataScreen } from './transfer/DataScreen';
 import { BatchScreen } from './body/BatchScreen';
 import { BodyScreen } from './body/BodyScreen';
 import { MeasurementsScreen } from './body/MeasurementsScreen';
+import { ExercisesScreen } from './exercises/ExercisesScreen';
+import { HistoryScreen } from './stats/HistoryScreen';
+import { VolumeScreen } from './stats/VolumeScreen';
 
 export function App() {
   return (
@@ -23,7 +26,17 @@ export function App() {
 function Screens() {
   const [status, setStatus] = useState<AuthStatus | 'offline' | null>(null);
   const [page, setPage] = useState<
-    'home' | 'account' | 'templates' | 'log' | 'data' | 'body' | 'measurements' | 'batch'
+    | 'home'
+    | 'account'
+    | 'templates'
+    | 'log'
+    | 'data'
+    | 'body'
+    | 'measurements'
+    | 'batch'
+    | 'history'
+    | 'volume'
+    | 'exercises'
   >('home');
 
   const refresh = useCallback(
@@ -76,6 +89,9 @@ function Screens() {
   if (page === 'body') return <BodyScreen onBack={() => setPage('home')} />;
   if (page === 'measurements') return <MeasurementsScreen onBack={() => setPage('home')} />;
   if (page === 'batch') return <BatchScreen onBack={() => setPage('home')} />;
+  if (page === 'history') return <HistoryScreen onBack={() => setPage('home')} />;
+  if (page === 'volume') return <VolumeScreen onBack={() => setPage('home')} />;
+  if (page === 'exercises') return <ExercisesScreen onBack={() => setPage('home')} />;
 
   return (
     <main className="auth">
@@ -97,6 +113,15 @@ function Screens() {
       </button>
       <button className="secondary" onClick={() => setPage('templates')}>
         Sjablonen
+      </button>
+      <button className="secondary" onClick={() => setPage('history')}>
+        Historie &amp; PR's
+      </button>
+      <button className="secondary" onClick={() => setPage('volume')}>
+        Weekvolume
+      </button>
+      <button className="secondary" onClick={() => setPage('exercises')}>
+        Oefeningen
       </button>
       <button className="secondary" onClick={() => setPage('body')}>
         Lichaam

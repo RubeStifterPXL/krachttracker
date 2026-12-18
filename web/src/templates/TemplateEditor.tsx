@@ -7,15 +7,39 @@ import {
 } from '@fit/core';
 import { useState } from 'react';
 import { saveRows, stampNow, useLive } from '../data/app-data';
-import { addExercise, createDay, daysUsing, removeExercise, setExerciseSets } from './editor';
+import { ExerciseForm } from '../exercises/ExerciseForm';
+import {
+  addExercise,
+  createDay,
+  deleteDay,
+  moveDay,
+  moveExercise,
+  removeExercise,
+  renameDay,
+} from './editor';
 
 /**
- * Minimale sjablooneditor (fase 4a): dag aanmaken, oefeningen toevoegen (zoeken op naam of
- * alias), per oefening sets + één rep-range. Sets/range gelden in ALLE sjablonen.
- * Niet in 4a: herschikken, verwijderen, range per set, startgewicht (dat is 4b).
+ * Sjablooneditor (fase 4a + 4b): dagen aanmaken, hernoemen, verwijderen en herschikken;
+ * oefeningen zoeken, toevoegen, herschikken en van een dag halen; een oefening bewerken of
+ * een nieuwe maken opent de volledige oefening-editor (sets, range per set, startgewicht,
+ * spiergroepen). Wat bij de oefening hoort, geldt in ALLE sjablonen.
  */
 const liveRows = <T extends { deletedAt: string | null }>(rows: T[]) =>
   rows.filter((r) => r.deletedAt === null);
+
+/** Opslaan met zichtbare fout (nooit stil). */
+function useRun() {
+  const [error, setError] = useState<string | null>(null);
+  const run = (task: () => Promise<void>) =>
+    void task().then(
+      () => setError(null),
+      (e: unknown) =>
+        setError(
+          `Niet opgeslagen: ${e instanceof Error ? `${e.name}: ${e.message}` : 'onbekende fout'}`,
+        ),
+    );
+  return { run, error, setError };
+}
 
 export function TemplateEditor({ onBack }: { onBack: () => void }) {
   const templates = useLive((db) => db.table<TemplateRow, string>('templates').toArray(), []);
@@ -23,7 +47,7 @@ export function TemplateEditor({ onBack }: { onBack: () => void }) {
   const exercises = useLive((db) => db.table<ExerciseRow, string>('exercises').toArray(), []);
   const [openDay, setOpenDay] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const { run, error, setError } = useRun();
 
   if (!templates || !days || !exercises) return <main className="auth" aria-busy="true" />;
   const liveDays = liveRows(days).sort((a, b) => a.position - b.position);
@@ -31,14 +55,16 @@ export function TemplateEditor({ onBack }: { onBack: () => void }) {
 
   if (day) {
     return (
-      <DayEditor
-        day={day}
-        allDays={days}
-        exercises={liveRows(exercises)}
-        onBack={() => setOpenDay(null)}
-      />
+      <DayEditor day={day} allDays={days} exercises={exercises} onBack={() => setOpenDay(null)} />
     );
   }
+
+  const move = (id: string, dir: -1 | 1) =>
+    run(async () => {
+      const changed = moveDay(days, id, dir, await stampNow());
+      if (changed.length > 0)
+        await saveRows(changed.map((row) => ({ entity: 'templateDays', row })));
+    });
 
   return (
     <main className="auth">
@@ -48,11 +74,17 @@ export function TemplateEditor({ onBack }: { onBack: () => void }) {
       <h1>Sjablonen</h1>
       {liveDays.length === 0 && <p className="muted">Nog geen sjabloondagen. Maak er een aan.</p>}
       <ul className="list">
-        {liveDays.map((d) => (
+        {liveDays.map((d, i) => (
           <li key={d.id}>
             <button className="secondary" onClick={() => setOpenDay(d.id)}>
               {d.name} <span className="muted small">· {d.exerciseIds.length} oefeningen</span>
             </button>
+            <MoveButtons
+              label={d.name}
+              first={i === 0}
+              last={i === liveDays.length - 1}
+              onMove={(dir) => move(d.id, dir)}
+            />
           </li>
         ))}
       </ul>
@@ -61,7 +93,7 @@ export function TemplateEditor({ onBack }: { onBack: () => void }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void (async () => {
+            run(async () => {
               const r = createDay({
                 templates,
                 days,
@@ -70,11 +102,10 @@ export function TemplateEditor({ onBack }: { onBack: () => void }) {
                 newId: () => crypto.randomUUID(),
               });
               if (!r.ok) return setError(r.message);
-              setError(null);
               await saveRows(r.entries);
               setNewName('');
               setOpenDay(r.entries.at(-1)?.row.id ?? null);
-            })();
+            });
           }}
         >
           <input
@@ -88,9 +119,41 @@ export function TemplateEditor({ onBack }: { onBack: () => void }) {
             Dag aanmaken
           </button>
         </form>
-        {error && <p className="error">{error}</p>}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
       </section>
     </main>
+  );
+}
+
+function MoveButtons(props: {
+  label: string;
+  first: boolean;
+  last: boolean;
+  onMove: (dir: -1 | 1) => void;
+}) {
+  return (
+    <span className="move">
+      <button
+        className="small"
+        aria-label={`${props.label} omhoog`}
+        disabled={props.first}
+        onClick={() => props.onMove(-1)}
+      >
+        ↑
+      </button>
+      <button
+        className="small"
+        aria-label={`${props.label} omlaag`}
+        disabled={props.last}
+        onClick={() => props.onMove(1)}
+      >
+        ↓
+      </button>
+    </span>
   );
 }
 
@@ -102,28 +165,121 @@ function DayEditor(props: {
 }) {
   const { day, allDays, exercises, onBack } = props;
   const [query, setQuery] = useState('');
-  const byId = new Map(exercises.map((e) => [e.id, e]));
+  const [name, setName] = useState(day.name);
+  const [editing, setEditing] = useState<ExerciseRow | 'new' | null>(null);
+  const { run, error, setError } = useRun();
+  const live = liveRows(exercises);
+  const byId = new Map(live.map((e) => [e.id, e]));
   const results = query.trim()
-    ? searchExercises(exercises, { query })
+    ? searchExercises(live, { query })
         .filter((e) => !day.exerciseIds.includes(e.id))
         .slice(0, 8)
     : [];
+
+  const saveDay = (row: TemplateDayRow | null) =>
+    row ? saveRows([{ entity: 'templateDays', row }]) : Promise.resolve();
+
+  if (editing) {
+    return (
+      <ExerciseForm
+        exercise={editing === 'new' ? null : editing}
+        initialName={editing === 'new' ? query.trim() : ''}
+        all={exercises}
+        days={allDays}
+        onDone={(saved) => {
+          setEditing(null);
+          // Nieuwe oefening vanuit deze dag: meteen op de dag zetten.
+          if (saved && editing === 'new') {
+            setQuery('');
+            run(async () => saveDay(addExercise(day, saved.id, await stampNow())));
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <main className="auth">
       <button className="link" onClick={onBack}>
         ← Sjablonen
       </button>
-      <h1>{day.name}</h1>
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(async () => {
+            const r = renameDay(day, name, await stampNow());
+            if (!r.ok) return setError(r.message);
+            await saveDay(r.row);
+          });
+        }}
+      >
+        <input
+          className="title-input"
+          aria-label="Naam van de dag"
+          value={name}
+          maxLength={100}
+          onChange={(e) => setName(e.target.value)}
+        />
+        {name.trim() !== day.name && <button className="small">Hernoem</button>}
+      </form>
+      {error && (
+        <p className="error small" role="alert">
+          {error}
+        </p>
+      )}
       {day.exerciseIds.length === 0 && <p className="muted">Nog geen oefeningen op deze dag.</p>}
       <ul className="list">
-        {day.exerciseIds.map((id) => {
+        {day.exerciseIds.map((id, i) => {
           const ex = byId.get(id);
-          return ex ? (
-            <ExerciseLine key={id} exercise={ex} day={day} allDays={allDays} />
-          ) : (
-            <li key={id} className="muted">
-              Onbekende oefening
+          if (!ex) {
+            return (
+              <li key={id} className="muted">
+                Onbekende of verwijderde oefening
+              </li>
+            );
+          }
+          return (
+            <li key={id} className="column">
+              <div className="row">
+                <div>
+                  <strong>{ex.name}</strong>
+                  <div className="muted small">
+                    {ex.setCount} sets ·{' '}
+                    {ex.sameRangeForAllSets
+                      ? `${ex.defaultRange.min}–${ex.defaultRange.max} reps`
+                      : 'range per set'}{' '}
+                    · stap {formatDecimal(ex.incrementKg)} kg
+                  </div>
+                </div>
+                <MoveButtons
+                  label={ex.name}
+                  first={i === 0}
+                  last={i === day.exerciseIds.length - 1}
+                  onMove={(dir) =>
+                    run(async () => saveDay(moveExercise(day, id, dir, await stampNow())))
+                  }
+                />
+              </div>
+              <div className="row">
+                <button className="small" onClick={() => setEditing(ex)}>
+                  Bewerken
+                </button>
+                <button
+                  className="danger small"
+                  onClick={() => {
+                    if (
+                      !confirm(
+                        `${ex.name} van ${day.name} halen? De oefening en haar historie blijven bestaan.`,
+                      )
+                    )
+                      return;
+                    run(async () => saveDay(removeExercise(day, id, await stampNow())));
+                  }}
+                >
+                  Van deze dag halen
+                </button>
+              </div>
             </li>
           );
         })}
@@ -144,11 +300,10 @@ function DayEditor(props: {
               <button
                 className="secondary"
                 onClick={() =>
-                  void (async () => {
-                    const next = addExercise(day, e.id, await stampNow());
-                    if (next) await saveRows([{ entity: 'templateDays', row: next }]);
+                  run(async () => {
+                    await saveDay(addExercise(day, e.id, await stampNow()));
                     setQuery('');
-                  })()
+                  })
                 }
               >
                 + {e.name}
@@ -156,147 +311,25 @@ function DayEditor(props: {
             </li>
           ))}
         </ul>
-        {query.trim() !== '' && results.length === 0 && (
-          <p className="muted small">Niets gevonden (eigen oefeningen aanmaken komt in 4b).</p>
+        {query.trim() !== '' && (
+          <button className="small" onClick={() => setEditing('new')}>
+            Nieuwe oefening &quot;{query.trim()}&quot;
+          </button>
         )}
       </section>
-    </main>
-  );
-}
 
-function Stepper(props: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (n: number) => void;
-}) {
-  const { label, value, min, max, onChange } = props;
-  return (
-    <div className="stepper" role="group" aria-label={label}>
-      <span className="muted small">{label}</span>
-      <button
-        className="small"
-        aria-label={`${label} min`}
-        disabled={value <= min}
-        onClick={() => onChange(value - 1)}
-      >
-        –
-      </button>
-      <strong aria-live="polite">{value}</strong>
-      <button
-        className="small"
-        aria-label={`${label} plus`}
-        disabled={value >= max}
-        onClick={() => onChange(value + 1)}
-      >
-        +
-      </button>
-    </div>
-  );
-}
-
-function ExerciseLine(props: {
-  exercise: ExerciseRow;
-  day: TemplateDayRow;
-  allDays: TemplateDayRow[];
-}) {
-  const { exercise, day, allDays } = props;
-  const [editing, setEditing] = useState(false);
-  const [sets, setSets] = useState(exercise.setCount);
-  const [min, setMin] = useState(exercise.defaultRange.min);
-  const [max, setMax] = useState(exercise.defaultRange.max);
-  const [step, setStep] = useState(exercise.incrementKg);
-  const [error, setError] = useState<string | null>(null);
-  const others = daysUsing(exercise.id, allDays).filter((d) => d.id !== day.id);
-
-  return (
-    <li className="column">
-      <div className="row">
-        <div>
-          <strong>{exercise.name}</strong>
-          <div className="muted small">
-            {exercise.setCount} sets · {exercise.defaultRange.min}–{exercise.defaultRange.max} reps
-            · stap {formatDecimal(exercise.incrementKg)} kg
-          </div>
-        </div>
-        <button className="small" onClick={() => setEditing(!editing)}>
-          {editing ? 'Sluiten' : 'Sets/range'}
-        </button>
-      </div>
       <button
         className="danger small"
         onClick={() => {
-          if (
-            !confirm(
-              `${exercise.name} van ${day.name} verwijderen? De oefening en haar historie blijven bestaan.`,
-            )
-          )
-            return;
-          void (async () => {
-            const next = removeExercise(day, exercise.id, await stampNow());
-            if (next) await saveRows([{ entity: 'templateDays', row: next }]);
-          })();
+          if (!confirm(`Dag ${day.name} verwijderen? Gelogde trainingen blijven bewaard.`)) return;
+          run(async () => {
+            await saveDay(deleteDay(day, await stampNow()));
+            onBack();
+          });
         }}
       >
-        Van deze dag verwijderen
+        Dag verwijderen
       </button>
-      {editing && (
-        <div className="card">
-          <p className="warn small" role="note">
-            Geldt voor {exercise.name} in ALLE sjablonen
-            {others.length > 0 ? ` (ook ${others.map((d) => d.name).join(', ')})` : ''}.
-          </p>
-          <Stepper label="Sets" value={sets} min={1} max={10} onChange={setSets} />
-          <Stepper label="Min. reps" value={min} min={1} max={max} onChange={setMin} />
-          <Stepper label="Max. reps" value={max} min={min} max={50} onChange={setMax} />
-          <StepChoice value={step} onChange={setStep} />
-          <button
-            className="primary"
-            onClick={() =>
-              void (async () => {
-                const r = setExerciseSets(
-                  exercise,
-                  { setCount: sets, min, max, incrementKg: step },
-                  await stampNow(),
-                );
-                if (!r.ok) return setError(r.issues[0]?.message ?? 'Ongeldig.');
-                setError(null);
-                await saveRows([{ entity: 'exercises', row: r.row }]);
-                setEditing(false);
-              })()
-            }
-          >
-            Opslaan voor alle sjablonen
-          </button>
-          {error && <p className="error">{error}</p>}
-        </div>
-      )}
-    </li>
-  );
-}
-
-const STEPS = [1, 1.25, 2, 2.5, 5];
-
-/** Stapgrootte voor de +/– op het logscherm én voor de progressie (verhogen/verlagen). */
-function StepChoice({ value, onChange }: { value: number; onChange: (kg: number) => void }) {
-  const options = STEPS.includes(value) ? STEPS : [...STEPS, value].sort((a, b) => a - b);
-  return (
-    <div role="radiogroup" aria-label="Stapgrootte">
-      <span className="muted small">Stapgrootte (+/– en progressie)</span>
-      <div className="choices">
-        {options.map((kg) => (
-          <button
-            key={kg}
-            role="radio"
-            aria-checked={kg === value}
-            className={kg === value ? 'primary small' : 'small'}
-            onClick={() => onChange(kg)}
-          >
-            {formatDecimal(kg)} kg
-          </button>
-        ))}
-      </div>
-    </div>
+    </main>
   );
 }

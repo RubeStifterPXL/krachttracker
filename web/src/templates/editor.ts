@@ -101,3 +101,61 @@ export function setExerciseSets(
 export function daysUsing(exerciseId: string, days: readonly TemplateDayRow[]): TemplateDayRow[] {
   return live(days).filter((d) => d.exerciseIds.includes(exerciseId));
 }
+
+// ── Fase 4b: dagen en volgorde beheren ───────────────────────────────────────
+
+export function renameDay(
+  day: TemplateDayRow,
+  name: string,
+  now: string,
+): { ok: true; row: TemplateDayRow } | { ok: false; message: string } {
+  const n = name.trim();
+  if (!n) return { ok: false, message: 'Geef de dag een naam.' };
+  if (n.length > 100) return { ok: false, message: 'Naam is te lang (max. 100 tekens).' };
+  return { ok: true, row: { ...day, name: n, updatedAt: now } };
+}
+
+/** Dag verwijderen = tombstone. Gelogde trainingen van die dag blijven bestaan. */
+export function deleteDay(day: TemplateDayRow, now: string): TemplateDayRow {
+  return { ...day, updatedAt: now, deletedAt: now };
+}
+
+/**
+ * Dag één plaats omhoog (-1) of omlaag (+1) binnen haar sjabloon. Nummert alle levende
+ * dagen opnieuw 0, 1, 2, … (herstelt ook gaten of dubbele posities); geeft alleen de dagen
+ * terug waarvan de positie echt verandert.
+ */
+export function moveDay(
+  days: readonly TemplateDayRow[],
+  dayId: string,
+  dir: -1 | 1,
+  now: string,
+): TemplateDayRow[] {
+  const day = days.find((d) => d.id === dayId);
+  if (!day) return [];
+  const list = live(days)
+    .filter((d) => d.templateId === day.templateId)
+    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const i = list.findIndex((d) => d.id === dayId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return [];
+  [list[i], list[j]] = [list[j] as TemplateDayRow, list[i] as TemplateDayRow];
+  return list.flatMap((d, position) =>
+    d.position === position ? [] : [{ ...d, position, updatedAt: now }],
+  );
+}
+
+/** Oefening één plaats omhoog/omlaag op een dag; null als dat niet kan. */
+export function moveExercise(
+  day: TemplateDayRow,
+  exerciseId: string,
+  dir: -1 | 1,
+  now: string,
+): TemplateDayRow | null {
+  const ids = [...day.exerciseIds];
+  const i = ids.indexOf(exerciseId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return null;
+  [ids[i], ids[j]] = [ids[j] as string, ids[i] as string];
+  return { ...day, exerciseIds: ids, updatedAt: now };
+}

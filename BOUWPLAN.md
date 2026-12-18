@@ -249,6 +249,26 @@ bevestiging) gedeployd vóór de volgende:
 - **4b:** beheer van oefeningen en sjablonen (incl. toggle "zelfde range voor alle sets")
   + startgewicht per oefening.
 - **4c:** historie per oefening met PR's en volume.
+- **Stand 4b + 4c (2026-12-18, branch `fase-4bc`, vertrekt van `fase-5-lichaam`):** klaar,
+  nog niet in productie.
+  - 4c, logica in `web/src/stats/stats.ts` (alles via /core): historie per oefening (nieuwste
+    eerst, W vóór S, reps/RIR/notitie, set die het PR houdt gemarkeerd), PR's per aantal
+    reps, oefeningen op laatst getraind; weekvolume per ISO-week (ma–zo, Brussel) met
+    vorige/volgende week. Schermen "Historie & PR's" en "Weekvolume" (balken met getal).
+    Het logscherm toont nog steeds GEEN vorige reps.
+  - 4b, één oefening-editor (`web/src/exercises/`) voor eigen én seed-oefeningen: naam,
+    stapgrootte, startgewicht, sets, toggle "zelfde range voor alle sets" (uit = range per
+    set), primaire/secundaire spiergroepen (ook nieuwe). Verwijderen = tombstone + van alle
+    dagen gehaald; gelogde sets blijven. Scherm "Oefeningen".
+  - Sjablooneditor: dagen herschikken (posities 0, 1, 2… opnieuw genummerd), hernoemen,
+    verwijderen; oefeningen herschikken; "Bewerken" opent de volledige editor (de oude
+    snelle Sets/range-editor zette altijd "zelfde range" terug aan en is vervangen);
+    nieuwe oefening rechtstreeks vanuit de zoekbalk, komt meteen op de dag.
+  - Tests: 6 (stats) + 8 (editor, incl. S1 6–8 / S2 8–12 → 32,5 / 30 via nextTargets);
+    bewust gebroken → rood. In de browser getest (gsm-formaat) met testtrainingen via
+    import: historie/PR's, weekvolume (borst 2, schouders/triceps 1, opwarmset telt niet),
+    oefening met range per set aangemaakt (server = app), dag + oefeningen herschikt,
+    hernoemd en verwijderd; testdata via de app zelf weer gewist.
 
 Details:
 - Service worker (app-shell precache), Dexie + sync-queue (retry met backoff).
