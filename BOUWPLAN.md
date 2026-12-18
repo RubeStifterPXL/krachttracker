@@ -245,7 +245,13 @@ bevestiging) gedeployd vóór de volgende:
     server gestopt → app opent uit de cache, set offline gelogd, server terug → set synct.
   - Les: de assetserver stuurt `Vary: Origin`; zonder `ignoreVary` vond de SW de bundel
     offline niet (lege pagina). Regressietest in web/test/sw-routing.test.ts.
-  Nog: stap 5 (migratie 0006 remote, deploy, test op de gsm in vliegtuigmodus).
+  - ✅ Stap 5 (2026-12-18): gsm-test (OnePlus Nord 4, gebouwde app, DevTools Offline):
+    sets en gewicht offline gelogd, alles vlot, na online alles gesynct (lokale D1
+    gecontroleerd). Les: Vite bond alleen op ::1, de port forwarding gaat naar 127.0.0.1 →
+    host 127.0.0.1 in vite.config.ts; bij een vastgelopen forwarding helpt
+    `adb reverse tcp:5180 tcp:5180`. Migratie 0006 stond al remote. Fasen 4–7 gemerged
+    naar main en gedeployd (versie 0e6bdbb3).
+  Nog: PWA op de gsm installeren vanaf productie; UI-wensen van Rube (later).
 - **4b:** beheer van oefeningen en sjablonen (incl. toggle "zelfde range voor alle sets")
   + startgewicht per oefening.
 - **4c:** historie per oefening met PR's en volume.
@@ -352,7 +358,7 @@ Details:
   - Bewust gebroken (UTC i.p.v. Brussel, geen deelstring, from > to) → telkens rood.
   - `npm run mcp:smoke` (officiële MCP-client + echte OAuth tegen `npm run dev`) roept elke
     tool aan: alles ok, schrijfpoging geweigerd.
-  - Nog: deploy (na fase 4 en 7), dan in claude.ai de twee "Done when"-vragen stellen.
+  - ✅ Gedeployd 2026-12-18. Nog: in claude.ai de twee "Done when"-vragen stellen.
 - Connector-toegangen tonen + intrekken in Account (2026-11-18): lijst van OAuth-grants
   (client, sinds, laatst gebruikt) via `OAUTH_PROVIDER.listUserGrants('rube')`, knop
   "Intrekken" via `revokeGrant` (trekt ook de tokens in). Let op: een passkey verwijderen
