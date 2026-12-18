@@ -298,6 +298,22 @@ Details:
     tombstone via import → weg op de server; geen consolefouten.
   - Bekend: meldingen van zod zijn deels Engels (bv. "Too small"), zoals al in de
     foutenlijst van de sync.
+- **Stand 2026-12-18 (branch `fase-5-lichaam`, vertrekt van `fase-5-export`): lichaam,
+  metingen en batchcalculator klaar** (nog niet in productie). Fase 5 is daarmee compleet.
+  - Logica puur in `web/src/body/body.ts`: één gewicht per dag en één meting per dag+plek
+    (opnieuw invullen = vervangen, zelfde id), fase op dezelfde startdatum = aanpassen,
+    plekken genormaliseerd ("Taille " = "taille") en uitbreidbaar door te typen, formules
+    met unieke naam; komma én punt; verwijderen = tombstone.
+  - Grafiek zonder bibliotheek (`chart.ts` = model, `TimeChart.tsx` = SVG): punten per
+    dag, 7-daags gemiddelde als lijn, bulk/cut-zones met label, één y-as, tikken = crosshair
+    met waarden; de tabel eronder is de tabelweergave. Kleuren gevalideerd op de kaart
+    (#15181d) met de dataviz-validator: lijn #338ced, bulk #00a888, cut #e76624.
+  - Schermen Lichaam (gewicht, huidige fase: kg/week, op schema, weken tot doel; fases
+    beheren), Metingen, Supplementen (testgeval: 17 porties, 297,5 g, 170,0/54,4/42,5/30,6).
+  - Tests: 10 (logica) + 4 (grafiekmodel); bewust gebroken → rood. In de browser getest
+    (gsm-formaat) met 35 dagen testgewicht via import: zones, lijn, crosshair, invullen
+    met komma vervangt de meting van vandaag, ongeldige invoer gemeld, server = app
+    (gemiddelde 79,12, cut op schema), formule aanmaken; testdata daarna weer gewist.
 
 ## Fase 6 — Volledige MCP-toolset
 - Alle LEEStools uit CLAUDE.md, op dezelfde `/core` + D1-laag (via `readOnlyDb`).

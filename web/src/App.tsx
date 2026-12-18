@@ -7,6 +7,9 @@ import { OP_LABEL } from './data/local-errors';
 import { Failures, LogScreen } from './log/LogScreen';
 import { TemplateEditor } from './templates/TemplateEditor';
 import { DataScreen } from './transfer/DataScreen';
+import { BatchScreen } from './body/BatchScreen';
+import { BodyScreen } from './body/BodyScreen';
+import { MeasurementsScreen } from './body/MeasurementsScreen';
 
 export function App() {
   return (
@@ -19,7 +22,9 @@ export function App() {
 
 function Screens() {
   const [status, setStatus] = useState<AuthStatus | 'offline' | null>(null);
-  const [page, setPage] = useState<'home' | 'account' | 'templates' | 'log' | 'data'>('home');
+  const [page, setPage] = useState<
+    'home' | 'account' | 'templates' | 'log' | 'data' | 'body' | 'measurements' | 'batch'
+  >('home');
 
   const refresh = useCallback(
     () =>
@@ -68,6 +73,9 @@ function Screens() {
   if (page === 'log') return <LogScreen onBack={() => setPage('home')} />;
   if (page === 'templates') return <TemplateEditor onBack={() => setPage('home')} />;
   if (page === 'data') return <DataScreen onBack={() => setPage('home')} />;
+  if (page === 'body') return <BodyScreen onBack={() => setPage('home')} />;
+  if (page === 'measurements') return <MeasurementsScreen onBack={() => setPage('home')} />;
+  if (page === 'batch') return <BatchScreen onBack={() => setPage('home')} />;
 
   return (
     <main className="auth">
@@ -89,6 +97,15 @@ function Screens() {
       </button>
       <button className="secondary" onClick={() => setPage('templates')}>
         Sjablonen
+      </button>
+      <button className="secondary" onClick={() => setPage('body')}>
+        Lichaam
+      </button>
+      <button className="secondary" onClick={() => setPage('measurements')}>
+        Metingen
+      </button>
+      <button className="secondary" onClick={() => setPage('batch')}>
+        Supplementen
       </button>
       <button className="link" onClick={() => setPage('data')}>
         Gegevens (export / import)
