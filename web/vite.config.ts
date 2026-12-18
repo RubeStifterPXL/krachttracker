@@ -11,10 +11,14 @@ import { serviceWorker } from './sw-plugin';
 // strictPort zorgt dat Vite nooit stilletjes naar een andere poort (= andere origin) springt.
 // Moet gelijk zijn aan APP_ORIGIN in worker/wrangler.jsonc (web/test/ports.test.ts bewaakt dat).
 const PORT = 5180;
+// Expliciet IPv4: Node bindt "localhost" op Windows alleen aan ::1, terwijl de port
+// forwarding van chrome://inspect (gsm-test) naar 127.0.0.1 gaat. De browser op de laptop
+// valt bij http://localhost:5180 zelf terug op 127.0.0.1; de origin blijft localhost.
+const HOST = '127.0.0.1';
 
 export default defineConfig({
-  server: { port: PORT, strictPort: true },
-  preview: { port: PORT, strictPort: true },
+  server: { host: HOST, port: PORT, strictPort: true },
+  preview: { host: HOST, port: PORT, strictPort: true },
   plugins: [
     react(),
     serviceWorker(),

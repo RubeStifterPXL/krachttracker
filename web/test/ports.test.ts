@@ -14,7 +14,10 @@ describe('eigen, vaste poort', () => {
   it('Vite: poort 5180 met strictPort (springt nooit stil naar een andere poort)', () => {
     const vite = read('web/vite.config.ts');
     expect(vite).toMatch(new RegExp(`const PORT = ${PORT};`));
-    expect(vite).toMatch(/server:\s*\{\s*port:\s*PORT,\s*strictPort:\s*true\s*\}/);
+    // IPv4 expliciet: chrome://inspect port forwarding (gsm-test) gaat naar 127.0.0.1.
+    expect(vite).toMatch(/const HOST = '127\.0\.0\.1';/);
+    expect(vite).toMatch(/server:\s*\{\s*host:\s*HOST,\s*port:\s*PORT,\s*strictPort:\s*true\s*\}/);
+    expect(vite).toMatch(/preview:\s*\{\s*host:\s*HOST,\s*port:\s*PORT,\s*strictPort:\s*true\s*\}/);
     expect(vite).toMatch(/inspectorPort:\s*9239\b/);
   });
 
