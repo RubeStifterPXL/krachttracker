@@ -31,6 +31,32 @@ export const BACKUP_TABLES = [
   'formulas',
 ];
 
+/**
+ * Momentopname: eerst de cursor, dan elke tabel (vaste volgorde). Gedeeld door de cron
+ * (één D1-batch) en `npm run backup:file` (wrangler).
+ */
+export const SNAPSHOT_SQL = [
+  'SELECT seq FROM sync_state WHERE id = 1',
+  ...BACKUP_TABLES.map((t) => `SELECT * FROM ${t} ORDER BY server_seq, id`),
+];
+
+/** Back-up uit de resultaten van SNAPSHOT_SQL (zelfde volgorde). */
+export function backupFromSnapshot(createdAt, results) {
+  if (results.length !== SNAPSHOT_SQL.length) {
+    throw new Error(
+      `Momentopname onvolledig: ${results.length}/${SNAPSHOT_SQL.length} resultaten.`,
+    );
+  }
+  const [seqRows, ...tableRows] = results;
+  return parseBackup({
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    createdAt,
+    cursor: Number(seqRows[0]?.seq ?? 0),
+    tables: Object.fromEntries(BACKUP_TABLES.map((t, i) => [t, tableRows[i]])),
+  });
+}
+
 const SAFE_COLUMN = /^[a-z][a-z0-9_]*$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 

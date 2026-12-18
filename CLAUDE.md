@@ -218,9 +218,13 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   (`npm run restore` / `npm run restore:remote`) alleen in een LEGE database (enkel seed,
   cursor ≤ die van de back-up); rijen krijgen hun originele server_seq en de cursor wordt
   die van de back-up. Zo krijgt elk toestel dat ná de back-up synchroniseerde fullResync.
-  Details in BOUWPLAN (fase 7).
+  Extra kopie als bestand: `npm run backup:file` / `npm run backup:file:remote` (naar
+  /backups, nooit in git). Details in BOUWPLAN (fase 7).
+- Kosten (2026-12-18, Rube): Claude mag alles doen zolang het GRATIS blijft (ook iets
+  aanmaken in Cloudflare op het free plan, bv. een tijdelijke test-D1, en weer opruimen).
+  Wel: fase 4 pas mergen/deployen na de gsm-test (afspraak blijft).
 - Repo (2026-12-18): github.com/RubeStifterPXL/krachttracker is PUBLIEK. Claude mag vrij
-  pushen (akkoord Rube); deploy en Cloudflare-acties blijven bevestiging vragen. Nooit
+  pushen (akkoord Rube); zie "Kosten" hierboven voor Cloudflare. Nooit
   secrets, productie-codes of persoonlijke data committen.
 - Productie (2026-11-18): https://krachttracker.rubestifter.workers.dev
   (APP_ORIGIN = die URL, RP_ID = krachttracker.rubestifter.workers.dev).

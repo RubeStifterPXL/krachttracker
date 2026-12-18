@@ -7,12 +7,14 @@ import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   BACKUP_TABLES,
+  backupFromSnapshot,
   backupKey,
   keysToPrune,
   parseBackup,
   restoreAllowed,
   restoreStatements,
   rowCounts,
+  SNAPSHOT_SQL,
   TARGET_STATE_SQL,
   type Backup,
 } from '../scripts/backup-format.mjs';
@@ -97,6 +99,15 @@ describe('back-upformaat (puur)', () => {
     const shuffled = [keys[5], 'iets-anders', ...keys.slice(0, 5), ...keys.slice(6)] as string[];
     expect(keysToPrune(shuffled)).toEqual([keys[0], keys[1]]);
     expect(keysToPrune(keys.slice(0, 8))).toEqual([]);
+  });
+
+  it('momentopname uit losse queries (script) = die uit de cron; onvolledig = fout', async () => {
+    await fillDatabase();
+    const results: unknown[][] = [];
+    for (const sql of SNAPSHOT_SQL) results.push((await env.DB.prepare(sql).all()).results);
+    const createdAt = new Date(NOW).toISOString();
+    expect(backupFromSnapshot(createdAt, results)).toEqual(await createBackup(env.DB, NOW));
+    expect(() => backupFromSnapshot(createdAt, results.slice(1))).toThrow(/onvolledig/);
   });
 
   it('parseBackup weigert vreemde tabellen, kolommen, waarden en een te hoge server_seq', async () => {

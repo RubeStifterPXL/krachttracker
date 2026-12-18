@@ -338,6 +338,17 @@ Back-up en restore zijn gebouwd en lokaal echt getest; nog niet in productie.
   cron schreef `backup:…` (73 rijen, 23 kB); verse D1 (`migrations apply` in een lege map)
   → restore met `--persist-to` → aantallen én inhoud van alle 9 tabellen identiek aan de
   dev-database, cursor 68 = 68; tweede restore op dezelfde database geweigerd.
-- Nog: deploy (na bevestiging), eerste echte cron in productie afwachten (of de cron één
-  keer handmatig laten lopen), en de remote restore-test op een LEGE tweede D1 (moet
-  aangemaakt worden in Cloudflare: alleen na bevestiging, daarna weer verwijderen).
+- Extra: `npm run backup:file` / `npm run backup:file:remote` maakt dezelfde momentopname
+  (zelfde `SNAPSHOT_SQL` als de cron) als bestand in `/backups` (in .gitignore). Productie
+  wordt daarbij alleen gelezen. Handig vóór een migratie of deploy. Terugzetten met
+  `node worker/scripts/backup-restore.mjs --file <pad>`, en voor een test-D1 in Cloudflare
+  `--remote-config <wrangler-config>` (alleen samen met `--file`).
+- ✅ Remote echt getest (2026-12-18, akkoord Rube: alles mag zolang het gratis is):
+  `npm run backup:file:remote` (productie, cursor 25: 32 oefeningen, 1 sjabloon, 1 dag,
+  2 sessies, 20 sets) → tijdelijke D1 `krachttracker-restore-test` (free plan, WEUR,
+  migraties 0001–0006) → restore met `--remote-config` → aantallen én inhoud van alle
+  9 tabellen identiek aan productie, cursor 25 = 25; tweede restore geweigerd. Daarna is
+  de test-D1 verwijderd (alleen `fitnesstracker` blijft). Productie is alleen gelezen.
+- Nog: deploy (na de gsm-test van fase 4 en de merge naar main), daarna de eerste echte
+  cron in productie afwachten (maandag 03:00 UTC) en controleren dat `backup:…` in
+  `BACKUP_KV` staat.

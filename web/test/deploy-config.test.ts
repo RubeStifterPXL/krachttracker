@@ -66,6 +66,7 @@ describe('deploy-config: productie-ID’s alleen in env.production', () => {
       'worker/scripts/d1.mjs',
       'worker/scripts/revoke-oauth.mjs',
       'worker/scripts/backup-restore.mjs',
+      'worker/scripts/backup-file.mjs',
     ]) {
       const src = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
       expect(src, file).toMatch(/\['--remote', '--env', 'production'\]/);
@@ -93,6 +94,7 @@ describe('PowerShell-veilige scripts (PowerShell 5.1 slikt "--" in: dan draait a
     );
     expect(pkg.scripts['deploy:dry-run']).toBe('node scripts/deploy.mjs --dry-run');
     expect(pkg.scripts['restore:remote']).toBe('node worker/scripts/backup-restore.mjs --remote');
+    expect(pkg.scripts['backup:file:remote']).toBe('node worker/scripts/backup-file.mjs --remote');
   });
 
   it('docs en scriptcommentaren raden nergens "npm run x -- --remote/--dry-run" aan', () => {
@@ -104,6 +106,7 @@ describe('PowerShell-veilige scripts (PowerShell 5.1 slikt "--" in: dan draait a
       'worker/scripts/reopen-registration.mjs',
       'worker/scripts/revoke-oauth.mjs',
       'worker/scripts/backup-restore.mjs',
+      'worker/scripts/backup-file.mjs',
     ]) {
       const text = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
       expect(text, file).not.toMatch(/npm run [\w:-]+ -- --(remote|dry-run)/);

@@ -24,6 +24,9 @@ export const MAX_BACKUP_BYTES: number;
 export const MAX_STATEMENT_BYTES: number;
 export const BACKUP_TABLES: readonly string[];
 export const TARGET_STATE_SQL: string;
+export const SNAPSHOT_SQL: readonly string[];
+
+export function backupFromSnapshot(createdAt: string, results: readonly unknown[][]): Backup;
 
 export function backupKey(createdAt: string): string;
 export function keysToPrune(keys: readonly string[], keep?: number): string[];

@@ -31,7 +31,9 @@
     "revoke-oauth": "node worker/scripts/revoke-oauth.mjs",
     "revoke-oauth:remote": "node worker/scripts/revoke-oauth.mjs --remote",
     "restore": "node worker/scripts/backup-restore.mjs",
-    "restore:remote": "node worker/scripts/backup-restore.mjs --remote"
+    "restore:remote": "node worker/scripts/backup-restore.mjs --remote",
+    "backup:file": "node worker/scripts/backup-file.mjs",
+    "backup:file:remote": "node worker/scripts/backup-file.mjs --remote"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -1,13 +1,11 @@
 import {
-  BACKUP_FORMAT,
   BACKUP_PREFIX,
-  BACKUP_TABLES,
-  BACKUP_VERSION,
+  backupFromSnapshot,
   backupKey,
   keysToPrune,
   MAX_BACKUP_BYTES,
+  SNAPSHOT_SQL,
   type Backup,
-  type BackupRow,
 } from '../scripts/backup-format.mjs';
 
 /**
@@ -15,21 +13,11 @@ import {
  * in één D1-batch: één consistente momentopname.
  */
 export async function createBackup(db: D1Database, nowMs: number): Promise<Backup> {
-  const out = await db.batch<Record<string, unknown>>([
-    db.prepare('SELECT seq FROM sync_state WHERE id = 1'),
-    ...BACKUP_TABLES.map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY server_seq, id`)),
-  ]);
-  const cursor = Number(out[0]?.results[0]?.seq ?? 0);
-  const tables = Object.fromEntries(
-    BACKUP_TABLES.map((t, i) => [t, (out[i + 1]?.results ?? []) as BackupRow[]]),
+  const out = await db.batch<Record<string, unknown>>(SNAPSHOT_SQL.map((sql) => db.prepare(sql)));
+  return backupFromSnapshot(
+    new Date(nowMs).toISOString(),
+    out.map((r) => r.results),
   );
-  return {
-    format: BACKUP_FORMAT,
-    version: BACKUP_VERSION,
-    createdAt: new Date(nowMs).toISOString(),
-    cursor,
-    tables,
-  };
 }
 
 async function listBackupKeys(kv: KVNamespace): Promise<string[]> {

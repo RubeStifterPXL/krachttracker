@@ -12,15 +12,14 @@
 //   --persist-to <map>   lokale doeldatabase in een andere map (bv. een verse, lege D1)
 //   --kv-persist-to <map> lokale BACKUP_KV in een andere map (standaard ../.wrangler/state)
 //   --file <pad>         back-up uit een bestand i.p.v. uit KV
+//   --remote-config <pad> remote, maar in de D1 uit die wrangler-config (alleen met --file)
 //   --yes                geen vragen (neemt de nieuwste versie)
 //
 // Toont alleen sleutels en aantallen, nooit inhoud. Gebruikt alleen wrangler.
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { fileURLToPath } from 'node:url';
 import {
   BACKUP_PREFIX,
   BACKUP_TABLES,
@@ -30,8 +29,8 @@ import {
   rowCounts,
   TARGET_STATE_SQL,
 } from './backup-format.mjs';
+import { d1Query, jsonFrom, wrangler } from './wrangler-run.mjs';
 
-const workerDir = fileURLToPath(new URL('..', import.meta.url));
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
 const option = (name) => {
@@ -40,54 +39,32 @@ const option = (name) => {
 };
 
 const remote = flag('--remote');
+const remoteConfig = option('--remote-config');
 const yes = flag('--yes');
 const file = option('--file');
 const persistTo = option('--persist-to') ?? '../.wrangler/state';
 const kvPersistTo = option('--kv-persist-to') ?? '../.wrangler/state';
-if (remote && (option('--persist-to') || option('--kv-persist-to'))) {
+if ((remote || remoteConfig) && (option('--persist-to') || option('--kv-persist-to'))) {
   throw new Error('--persist-to/--kv-persist-to gelden alleen lokaal.');
 }
+if (remote && remoteConfig) throw new Error('Kies --remote (productie) OF --remote-config.');
+if (remoteConfig && !file) throw new Error('--remote-config werkt alleen met --file.');
 // Remote = ALTIJD productie: het top-level blok heeft geen productie-ID's.
+// --remote-config = een eigen wrangler-config met een andere (test-)D1, bv. de restore-test.
 const d1Where = remote
   ? ['--remote', '--env', 'production']
-  : ['--local', '--persist-to', persistTo];
+  : remoteConfig
+    ? ['--remote', '--config', remoteConfig]
+    : ['--local', '--persist-to', persistTo];
 const kvWhere = remote
   ? ['--remote', '--env', 'production']
   : ['--local', '--persist-to', kvPersistTo];
-const where = remote ? 'PRODUCTIE' : `lokaal (${persistTo})`;
-
-function wrangler(args) {
-  const result = spawnSync('npx', ['wrangler', ...args], {
-    cwd: workerDir,
-    encoding: 'utf8',
-    shell: true,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (result.status !== 0) {
-    console.error(result.stderr);
-    throw new Error(`wrangler ${args.slice(0, 3).join(' ')} is mislukt (zie hierboven).`);
-  }
-  return result.stdout;
-}
-
-/** JSON uit wrangler-uitvoer (er kan een banner vóór staan). */
-function jsonFrom(out) {
-  const start = out.search(/[[{]/);
-  return JSON.parse(start >= 0 ? out.slice(start) : 'null');
-}
-
-function query(sql) {
-  const out = wrangler([
-    'd1',
-    'execute',
-    'DB',
-    '--json',
-    '--command',
-    JSON.stringify(sql),
-    ...d1Where,
-  ]);
-  return jsonFrom(out)[0].results;
-}
+const where = remote
+  ? 'PRODUCTIE'
+  : remoteConfig
+    ? `remote (${remoteConfig})`
+    : `lokaal (${persistTo})`;
+const query = (sql) => d1Query(sql, d1Where)[0];
 
 function executeFile(sql) {
   const dir = mkdtempSync(path.join(tmpdir(), 'krachttracker-'));
@@ -160,7 +137,7 @@ try {
   console.warn(`\nBack-up ${key} (cursor ${backup.cursor}) → ${where}`);
   for (const t of BACKUP_TABLES) console.warn(`  ${t.padEnd(14)} ${expected[t]}`);
   if (!yes) {
-    const word = remote ? 'HERSTEL' : 'ja';
+    const word = remote || remoteConfig ? 'HERSTEL' : 'ja';
     const answer = await ask(rl, `\nTyp "${word}" om terug te zetten: `);
     if (answer !== word) throw new Error('Afgebroken, er is niets veranderd.');
   }
