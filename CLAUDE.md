@@ -205,6 +205,9 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   MCP-handler heeft geen toegang tot het schrijfpad (runSync). Een test bewijst dat een
   schrijfpoging via MCP onmogelijk is. Schrijftools (log_set, log_bodyweight, ...) pas na
   een expliciete nieuwe beslissing.
+- Connector-toegang (2026-12-18, beslissing Rube): SCHUIVEND, 30 dagen na het laatste
+  gebruik (refreshTokenIdleTTL). Clients van claude.ai vervallen niet vanzelf; de wekelijkse
+  cron wist registraties ouder dan 90 dagen zonder levende toegang.
 - MCP-leestools (2026-12-18): de lijst uit "MCP-server (tools)" zonder de schrijftools,
   plus list_exercises en list_templates om namen te vinden. calculate_batch rekent alleen
   (slaat niets op). get_next_targets aanvaardt een oefening OF een sjabloondag. Alle

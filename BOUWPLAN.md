@@ -311,8 +311,13 @@ Details:
 - Token-levensduur (stand 2026-11-18): access token 1 uur (`accessTokenTTL`), refresh
   token 30 dagen vast vanaf het koppelen (standaard `refreshTokenTTL`, roteert bij elk
   gebruik). Gevolg: de connector in claude.ai vraagt elke 30 dagen opnieuw toestemming.
-  Te beslissen: zo laten, of `refreshTokenIdleTTL` (bv. 30 dagen schuivend, zolang de
-  connector gebruikt wordt).
+  **Beslist 2026-12-18 (Rube): SCHUIVEND.** `refreshTokenIdleTTL` = 30 dagen: elke refresh
+  zet de vervaldatum op 30 dagen na dat gebruik; pas na 30 dagen niet gebruiken vraagt
+  claude.ai opnieuw toestemming. Daarbij bleek dat DCR-clients standaard na een vaste
+  90 dagen vervallen (`clientRegistrationTTL`), wat de keuze zou tenietdoen: die staat nu op
+  "nooit", en de wekelijkse cron wist clients die > 90 dagen geregistreerd zijn zonder
+  levende toegang (`worker/src/oauth/prune.ts`). Tests in `worker/test/mcp.test.ts`
+  (vervaldatum schuift na een refresh; KV-sleutel van de client vervalt niet; opruimregel).
 - ✅ Claude beantwoordt correct "wat is mijn doelgewicht voor bench volgende sessie?"
   en "ligt mijn cut op schema?".
 
