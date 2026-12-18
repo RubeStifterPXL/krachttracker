@@ -1,11 +1,17 @@
-import { OAuthProvider, type OAuthProviderOptions } from '@cloudflare/workers-oauth-provider';
+import {
+  getOAuthApi,
+  OAuthProvider,
+  type OAuthProviderOptions,
+} from '@cloudflare/workers-oauth-provider';
 import { api } from './api';
+import { runBackup } from './backup';
 import { appConfig, hostAllowed } from './config';
 import type { Env } from './env';
 import { clientIp, hitRateLimit, LIMITS, type RateLimitRule } from './auth/ratelimit';
 import { mcpHandler } from './mcp/server';
 import { handleAuthorize, SCOPES } from './oauth/authorize';
 import { isAllowedRedirect } from './oauth/redirects';
+import { CONNECTOR_IDLE_DAYS, pruneUnusedClients } from './oauth/prune';
 
 /**
  * De app zelf: /api (cookie-sessie + Origin-controle), /authorize en de PWA-assets.
@@ -36,7 +42,7 @@ const appHandler = {
  */
 export function providerOptions(env: Env): OAuthProviderOptions<Env> {
   const { origin } = appConfig(env);
-  return {
+  const options: OAuthProviderOptions<Env> = {
     apiRoute: '/mcp',
     apiHandler: mcpHandler,
     defaultHandler: appHandler,
@@ -61,7 +67,17 @@ export function providerOptions(env: Env): OAuthProviderOptions<Env> {
     // Uniek op localhost (cookies gelden voor alle poorten), zie CLAUDE.md.
     cookiePrefix: '__Host-kt_oauth-',
     accessTokenTTL: 60 * 60,
+    // Connector SCHUIVEND (beslissing Rube 2026-12-18): elke refresh = 30 dagen vanaf dat
+    // gebruik; pas na 30 dagen niet gebruiken vraagt claude.ai opnieuw toestemming.
+    refreshTokenTTL: CONNECTOR_IDLE_DAYS * 24 * 60 * 60,
+    refreshTokenIdleTTL: CONNECTOR_IDLE_DAYS * 24 * 60 * 60,
   };
+  // Geen vaste 90 dagen voor de registratie van claude.ai (anders toch opnieuw toestemming);
+  // ongebruikte registraties ruimt de wekelijkse cron op (src/oauth/prune.ts). De bibliotheek
+  // vraagt hiervoor letterlijk `undefined` (niet weglaten = 90 dagen), maar haar type laat dat
+  // met exactOptionalPropertyTypes niet toe; een test bewaakt dat de KV-sleutel niet vervalt.
+  (options as { clientRegistrationTTL?: number | undefined }).clientRegistrationTTL = undefined;
+  return options;
 }
 
 const providers = new Map<string, OAuthProvider<Env>>();
@@ -121,7 +137,28 @@ export default {
     return providerFor(env).fetch(request, env, ctx);
   },
 
-  async scheduled(_controller, _env, _ctx): Promise<void> {
-    // Fase 7: wekelijkse JSON-export naar KV (BACKUP_KV), laatste 8 versies.
+  /**
+   * Wekelijks (cron maandag 03:00 UTC): back-up naar BACKUP_KV (laatste 8 versies) en
+   * ongebruikte connector-registraties opruimen. Elke stap loopt, ook als de andere faalt;
+   * daarna faalt de cron zichtbaar. Logs: alleen aantallen, nooit inhoud.
+   */
+  async scheduled(controller, env, _ctx): Promise<void> {
+    const errors: unknown[] = [];
+    try {
+      const result = await runBackup(env.DB, env.BACKUP_KV, controller.scheduledTime);
+      console.warn(
+        `Back-up ${result.key}: ${result.rows} rijen, ${result.bytes} bytes, ${result.pruned} oude versie(s) gewist.`,
+      );
+    } catch (err) {
+      errors.push(err);
+    }
+    try {
+      const oauth = getOAuthApi(providerOptions(env), env);
+      const pruned = await pruneUnusedClients(oauth, controller.scheduledTime);
+      console.warn(`Connector: ${pruned} ongebruikte registratie(s) gewist.`);
+    } catch (err) {
+      errors.push(err);
+    }
+    if (errors.length > 0) throw new AggregateError(errors, 'Wekelijkse cron mislukt.');
   },
 } satisfies ExportedHandler<Env>;

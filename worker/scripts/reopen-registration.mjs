@@ -2,7 +2,7 @@
 // zonder ingelogd te zijn, en zet de registratie open.
 //
 //   npm run reopen-registration              → lokale dev-database
-//   npm run reopen-registration -- --remote  → productie (Cloudflare D1)
+//   npm run reopen-registration:remote  → productie (Cloudflare D1)
 //
 // In de database komt ALLEEN de SHA-256-hash van de code. De code zelf verschijnt één keer
 // in deze terminal en wordt nergens bewaard of gelogd.

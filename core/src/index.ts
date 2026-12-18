@@ -15,3 +15,5 @@ export * from './sync';
 export * from './rows';
 export * from './sync-client';
 export * from './exercise-search';
+export * from './zip';
+export * from './export';

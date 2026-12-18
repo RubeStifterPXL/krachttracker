@@ -1,7 +1,7 @@
 // NOODPAD (tot de UI in fase 6): trekt ALLE OAuth-toegangen (connector in claude.ai) in.
 //
 //   npm run revoke-oauth              → lokale dev-KV (/.wrangler/state)
-//   npm run revoke-oauth -- --remote  → PRODUCTIE (Cloudflare KV, binding OAUTH_KV)
+//   npm run revoke-oauth:remote  → PRODUCTIE (Cloudflare KV, binding OAUTH_KV)
 //
 // Wist alle grants en access tokens; geregistreerde clients blijven. Daarna moet claude.ai
 // opnieuw toestemming vragen (met je passkey). Toont alleen aantallen, nooit sleutels.

@@ -2,7 +2,7 @@
 // --env production).
 //
 //   npm run deploy               → echte deploy naar https://krachttracker.rubestifter.workers.dev
-//   npm run deploy -- --dry-run  → alles behalve uploaden (niets verandert in Cloudflare)
+//   npm run deploy:dry-run  → alles behalve uploaden (niets verandert in Cloudflare)
 //
 // Stappen: check (typecheck + lint + tests) → openstaande remote migraties? dan stoppen →
 // schone productiebuild (CLOUDFLARE_ENV=production) → controle van de gegenereerde config →

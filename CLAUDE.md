@@ -205,6 +205,14 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   MCP-handler heeft geen toegang tot het schrijfpad (runSync). Een test bewijst dat een
   schrijfpoging via MCP onmogelijk is. Schrijftools (log_set, log_bodyweight, ...) pas na
   een expliciete nieuwe beslissing.
+- Connector-toegang (2026-12-18, beslissing Rube): SCHUIVEND, 30 dagen na het laatste
+  gebruik (refreshTokenIdleTTL). Clients van claude.ai vervallen niet vanzelf; de wekelijkse
+  cron wist registraties ouder dan 90 dagen zonder levende toegang.
+- MCP-leestools (2026-12-18): de lijst uit "MCP-server (tools)" zonder de schrijftools,
+  plus list_exercises en list_templates om namen te vinden. calculate_batch rekent alleen
+  (slaat niets op). get_next_targets aanvaardt een oefening OF een sjabloondag. Alle
+  leeslogica staat in worker/src/reads.ts, gedeeld met de REST-API: app en Claude geven
+  per definitie hetzelfde antwoord.
 - OAuth- en /mcp-routes vallen buiten de Origin-middleware (verkeer tussen servers); een
   MCP-request zonder geldig OAuth-token = 401.
 - Lokaal testen van MCP met de MCP Inspector of een testclient; claude.ai pas na deploy.
@@ -213,10 +221,23 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   JSON-export naar Workers KV (aparte namespace BACKUP_KV) en bewaart de laatste 8 versies.
   Plus een restore-script dat één keer echt getest wordt. (KV gratis: 1 GB opslag,
   1000 writes/dag, max. 25 MiB per waarde.)
+- Back-upformaat en restore (2026-12-18): een back-up is een EXACTE kopie van de gesyncte
+  tabellen (ruwe rijen incl. tombstones en server_seq) + de cursor. Restore
+  (`npm run restore` / `npm run restore:remote`) alleen in een LEGE database (enkel seed,
+  cursor ≤ die van de back-up); rijen krijgen hun originele server_seq en de cursor wordt
+  die van de back-up. Zo krijgt elk toestel dat ná de back-up synchroniseerde fullResync.
+  Extra kopie als bestand: `npm run backup:file` / `npm run backup:file:remote` (naar
+  /backups, nooit in git). Details in BOUWPLAN (fase 7).
+- Kosten (2026-12-18, Rube): Claude mag alles doen zolang het GRATIS blijft (ook iets
+  aanmaken in Cloudflare op het free plan, bv. een tijdelijke test-D1, en weer opruimen).
+  Wel: fase 4 pas mergen/deployen na de gsm-test (afspraak blijft).
+- Repo (2026-12-18): github.com/RubeStifterPXL/krachttracker is PUBLIEK. Claude mag vrij
+  pushen (akkoord Rube); zie "Kosten" hierboven voor Cloudflare. Nooit
+  secrets, productie-codes of persoonlijke data committen.
 - Productie (2026-11-18): https://krachttracker.rubestifter.workers.dev
   (APP_ORIGIN = die URL, RP_ID = krachttracker.rubestifter.workers.dev).
 - Tooling: alleen wrangler. Geen Cloudflare-MCP, geen andere CLI's of extra plugins.
-- Noodpad OAuth: `npm run revoke-oauth` (lokaal) / `npm run revoke-oauth -- --remote`
+- Noodpad OAuth: `npm run revoke-oauth` (lokaal) / `npm run revoke-oauth:remote`
   trekt ALLE OAuth-grants en -tokens in, tot de UI in fase 6 er is.
 - Deploy (2026-11-18): ALLEEN via `npm run deploy` (scripts/deploy.mjs: check, open
   migraties = stop, productiebuild, configcontrole, `wrangler deploy --env production`,
@@ -226,3 +247,45 @@ Claude (claude.ai / Claude-app) de data kan lezen en schrijven.
   web/test/deploy-config.test.ts). Remote scripts (migraties, reopen-registration,
   revoke-oauth) gaan altijd via `--env production`. Een lokale config die op een
   niet-lokale host antwoordt, weigert alles met 421 (config.ts hostAllowed).
+- PowerShell (2026-11-19): Windows PowerShell 5.1 slikt `--` in. Een `--remote` achter
+  `npm run <script> --` komt dan bij npm terecht in plaats van bij het script: het script
+  draait LOKAAL, en een dry-run wordt een ECHTE deploy. Nooit extra vlaggen via `--`; altijd
+  de vaste scripts: `npm run reopen-registration:remote`, `npm run revoke-oauth:remote`,
+  `npm run deploy:dry-run` (bewaakt door web/test/deploy-config.test.ts).
+- Taal (2026-11-19, beslissing Rube): OEFENINGNAMEN ZIJN ENGELS, materiaal consequent tussen
+  haakjes ("Bench press (barbell)", "Row (cable)"); de UI en de spiergroepen blijven
+  NEDERLANDS. Migratie 0005 hernoemt de seed (UUID's blijven, alleen onaangeraakte
+  seed-rijen). Alle eerdere namen (NL en EN) en NL-zoektermen zijn aliassen in
+  core/src/exercise-search.ts: "bankdrukken" en "roeien" geven 3 kandidaten, "kniebuigen",
+  "lattrekken", "optrekken" en "kuitheffen" één oefening.
+- Sets en rep-range (2026-11-19, akkoord Rube): aantal sets en rep-range horen bij de
+  OEFENING en gelden dus in ALLE sjablonen waarin ze staat (progressie is globaal per
+  oefening). Een sjabloondag bevat alleen de volgorde van oefeningen. De editor toont dat
+  expliciet bij elke wijziging. Een zware en lichte variant = een eigen oefening (4b).
+- Stapgrootte (2026-11-19): het bestaande veld incrementKg (increment_kg) IS de stapgrootte,
+  zowel voor de progressie (verhogen/verlagen) als voor de +/–-knoppen; geen apart veld.
+  Validatie: > 0, max. 2 decimalen. Seed-standaard (migratie 0006): "(dumbbells)" = 2 kg,
+  al de rest 2,5 kg; eigen aanpassingen winnen. Aanpasbaar in de editor bij Sets/range.
+- Lokale writes (2026-11-19, HARDE REGEL): een lokale write wacht NOOIT op het netwerk of
+  op een lopende sync. saveRows/stampNow raken alleen IndexedDB; de sync wordt na de write
+  enkel aangezet (fire-and-forget, nooit awaited, nooit gooiend). Een mislukte open van de
+  database wordt niet onthouden (volgende aanroep probeert opnieuw); een door de browser
+  gesloten verbinding heropent vanzelf. Bewaakt door web/test/local-app.test.ts (sync hangt
+  eindeloos → "Set klaar" < 100 ms opgeslagen en na herladen in Dexie).
+- Gsm-tests (2026-11-19, bindend): elke keer dat Claude Rube vraagt iets op de gsm te
+  testen, geeft Claude EERST deze instructie (met per test de volgorde van de stappen en
+  waarop te letten in Console/Network), zodat de echte fouten zichtbaar zijn i.p.v. gokken:
+  1. Android: Instellingen → Over de telefoon → 7x tikken op Buildnummer → Ontwikkelaars-
+     opties → USB-foutopsporing aan.
+  2. Gsm met USB aan de laptop, "USB-foutopsporing toestaan" bevestigen.
+  3. Laptop, Chrome: chrome://inspect → gsm → bij de krachttracker op "inspect".
+  4. DevTools: tab Console en Network open tijdens de test.
+  5. Na de test: foutmeldingen (Console) en mislukte requests (Network) plakken.
+  Vliegtuigstand blokkeert het netwerk, niet USB: DevTools blijft werken tijdens een
+  offline-test. Lokaal testen op de gsm (beslissing Rube 2026-11-19): de GEBOUWDE app
+  (`npm run build` + `npm run preview -w web`, met service worker; nooit `npm run dev`) via
+  chrome://inspect port-forwarding 5180 → localhost:5180; sync gaat dan naar de lokale
+  Worker + lokale D1 (/.wrangler/state), nooit naar productie. Offline = DevTools "Offline"
+  (port-forwarding loopt over USB, dus vliegtuigstand helpt daar NIET). DevTools-offline
+  vervalt als de app sluit: voor "sluiten en heropenen" de lokale server stoppen.
+  Pas na een geslaagde lokale test: merge naar main, dan deploy vanaf main.

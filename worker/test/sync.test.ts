@@ -19,10 +19,10 @@ describe('sync: basis', () => {
   it('eerste pull geeft de seed-oefeningen en een cursor', async () => {
     const r = await sync({}, 0);
     expect(r.changes.exercises).toHaveLength(SEEDED_EXERCISES);
-    expect(r.cursor).toBe(1);
+    expect(r.cursor).toBe(3); // seed (1) + namen (2) + stapgrootte (3)
     expect(r.fullResync).toBe(false);
     expect(r.changes.exercises.find((e) => e.id === BENCH)).toMatchObject({
-      name: 'Bankdrukken (stang)',
+      name: 'Bench press (barbell)',
       incrementKg: 2.5,
       defaultRange: { min: 6, max: 10 },
       sameRangeForAllSets: true,

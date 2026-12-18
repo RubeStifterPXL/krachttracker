@@ -6,6 +6,7 @@ import { revokeAllOAuth } from '../scripts/oauth-revoke.mjs';
 import { getOAuthApi } from '@cloudflare/workers-oauth-provider';
 import { providerOptions } from '../src/index';
 import { isAllowedRedirect } from '../src/oauth/redirects';
+import { clientsToPrune, pruneUnusedClients, USER_ID } from '../src/oauth/prune';
 import { BENCH, ORIGIN, SEEDED_EXERCISES, SESSION_COOKIE_HEADER } from './helpers';
 
 /**
@@ -257,7 +258,20 @@ describe('MCP is ALLEEN LEZEND: schrijven is onmogelijk', () => {
     const token = await accessToken();
     const { result } = await mcpJson(token, 'tools/list');
     const tools = result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[];
-    expect(tools.map((t) => t.name).sort()).toEqual(['get_next_targets', 'list_exercises', 'ping']);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'calculate_batch',
+      'get_bodyweight',
+      'get_exercise_history',
+      'get_measurements',
+      'get_next_targets',
+      'get_phases',
+      'get_prs',
+      'get_weekly_volume',
+      'get_workouts',
+      'list_exercises',
+      'list_templates',
+      'ping',
+    ]);
     for (const t of tools) expect(t.annotations?.readOnlyHint, t.name).toBe(true);
     expect(tools.map((t) => t.name).join(' ')).not.toMatch(/log|create|update|delete|set_|write/);
   });
@@ -463,6 +477,106 @@ describe('rate-limit op de OAuth-endpoints (beschermt het KV-schrijfquotum)', ()
     const blocked = await tokenFrom('198.51.100.40');
     expect(blocked.status).toBe(429);
     expect(await blocked.json()).toMatchObject({ error: 'temporarily_unavailable' });
+  });
+});
+
+describe('connector-toegang schuivend: 30 dagen na het laatste gebruik (beslissing 2026-12-18)', () => {
+  const DAY = 24 * 60 * 60;
+
+  async function codeExchange() {
+    const clientId = await registerClient();
+    const { verifier, challenge } = await pkce();
+    const location = new URL(
+      (await approve(clientId, challenge)).headers.get('Location') as string,
+    );
+    const res = await fetchWorker('/oauth/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: location.searchParams.get('code') as string,
+        redirect_uri: REDIRECT,
+        client_id: clientId,
+        code_verifier: verifier,
+        resource: RESOURCE,
+      }),
+    });
+    expect(res.status).toBe(200);
+    const { refresh_token } = (await res.json()) as { refresh_token: string };
+    return { clientId, refreshToken: refresh_token };
+  }
+
+  async function grantOf(clientId: string) {
+    const oauth = getOAuthApi(providerOptions(env), env);
+    const { items } = await oauth.listUserGrants(USER_ID);
+    const grant = items.find((g) => g.clientId === clientId);
+    if (!grant) throw new Error('geen grant');
+    return grant;
+  }
+
+  it('elke refresh schuift de vervaldatum op naar 30 dagen na dat gebruik', async () => {
+    const { clientId, refreshToken } = await codeExchange();
+    const before = (await grantOf(clientId)).expiresAt as number;
+    expect(before - Date.now() / 1000).toBeGreaterThan(29 * DAY);
+
+    await new Promise((r) => setTimeout(r, 2100));
+    const refreshed = await fetchWorker('/oauth/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: clientId,
+      }),
+    });
+    expect(refreshed.status).toBe(200);
+    const after = (await grantOf(clientId)).expiresAt as number;
+    // Vast = exact dezelfde vervaldatum; schuivend = ~2 s later.
+    expect(after - before).toBeGreaterThanOrEqual(2);
+    expect(after - Date.now() / 1000).toBeLessThanOrEqual(30 * DAY + 5);
+  });
+
+  it('een door claude.ai geregistreerde client vervalt niet meer na een vaste 90 dagen', async () => {
+    expect(providerOptions(env).clientRegistrationTTL).toBeUndefined();
+    expect('clientRegistrationTTL' in providerOptions(env)).toBe(true);
+    const clientId = await registerClient();
+    const key = (await env.OAUTH_KV.list({ prefix: `client:${clientId}` })).keys[0];
+    expect(key?.expiration).toBeUndefined();
+  });
+
+  it('opruimregel: alleen oude clients zonder levende toegang', () => {
+    const now = Date.UTC(2027, 5, 1);
+    const s = now / 1000;
+    const clients = [
+      { clientId: 'oud-ongebruikt', registrationDate: s - 100 * DAY },
+      { clientId: 'oud-in-gebruik', registrationDate: s - 400 * DAY },
+      { clientId: 'oud-verlopen', registrationDate: s - 100 * DAY },
+      { clientId: 'nieuw', registrationDate: s - 10 * DAY },
+      { clientId: 'zonder-datum' },
+    ];
+    const grants = [
+      { clientId: 'oud-in-gebruik', expiresAt: s + 20 * DAY },
+      { clientId: 'oud-verlopen', expiresAt: s - 1 },
+    ];
+    expect(clientsToPrune(clients, grants, now).sort()).toEqual([
+      'oud-ongebruikt',
+      'oud-verlopen',
+      'zonder-datum',
+    ]);
+  });
+
+  it('opruimstap via de OAuth-bibliotheek: nu niets, 91 dagen later de ongebruikte weg', async () => {
+    const used = (await codeExchange()).clientId;
+    const unused = await registerClient();
+    const oauth = getOAuthApi(providerOptions(env), env);
+    // Nu is niets 90 dagen oud: niets gewist, beide clients werken nog.
+    expect(await pruneUnusedClients(oauth, Date.now())).toBe(0);
+    expect(await oauth.lookupClient(unused)).not.toBeNull();
+    // 91 dagen later zonder gebruik (de 30 dagen van `used` zijn dan ook voorbij): beide weg.
+    const later = Date.now() + 91 * DAY * 1000;
+    expect(await pruneUnusedClients(oauth, later)).toBeGreaterThanOrEqual(2);
+    expect(await oauth.lookupClient(unused)).toBeNull();
+    expect(await oauth.lookupClient(used)).toBeNull();
   });
 });
 
@@ -690,7 +804,7 @@ describe('MCP: oefeningen vinden zonder te raden', () => {
     const { data } = await call(token, 'list_exercises', {});
     expect(data.exercises).toHaveLength(SEEDED_EXERCISES);
     expect(data.exercises.find((e: any) => e.id === BENCH)).toMatchObject({
-      name: 'Bankdrukken (stang)',
+      name: 'Bench press (barbell)',
       primaryMuscles: ['borst'],
       secondaryMuscles: ['triceps', 'schouders'],
     });
@@ -706,12 +820,16 @@ describe('MCP: oefeningen vinden zonder te raden', () => {
     ).toBe(true);
     const bench = (await call(token, 'list_exercises', { query: 'bench' })).data.exercises;
     expect(bench.map((e: any) => e.name).sort()).toEqual(
-      ['Bankdrukken (dumbbells)', 'Bankdrukken (stang)', 'Schuin bankdrukken (dumbbells)'].sort(),
+      [
+        'Bench press (barbell)',
+        'Bench press (dumbbells)',
+        'Incline bench press (dumbbells)',
+      ].sort(),
     );
   });
 
   it.each(['bench', 'Bench Press', 'bankdrukken (stang)'])(
-    'get_next_targets("%s") → Bankdrukken (stang)',
+    'get_next_targets("%s") → Bench press (barbell)',
     async (q) => {
       const token = await accessToken();
       const { isError, data } = await call(token, 'get_next_targets', { exercise: q });

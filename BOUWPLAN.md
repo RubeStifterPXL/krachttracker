@@ -134,7 +134,7 @@ Elke fase eindigt met een testbaar resultaat (✅).
 ### ✅ OVERDRACHT — stand na fase 3b (2026-11-19)
 **Productie draait:** https://krachttracker.rubestifter.workers.dev, Worker-versie
 `7b1cafbd-76b5-4fae-927b-bce6175d6f6d` (= `main` na de merge van `fase-3b-mcp`).
-Repo: https://github.com/RubeStifterPXL/krachttracker (privé). Commits op het noreply-adres
+Repo: https://github.com/RubeStifterPXL/krachttracker (PUBLIEK: geen secrets of persoonlijke data committen). Commits op het noreply-adres
 `192422798+RubeStifterPXL@users.noreply.github.com` (`git config user.email` lokaal).
 `npm run check`: 329 tests groen.
 
@@ -150,11 +150,11 @@ Repo: https://github.com/RubeStifterPXL/krachttracker (privé). Commits op het n
 **Werken met productie (details in CLAUDE.md):**
 - Deploy ALLEEN `npm run deploy` (check → open migraties = stop → productiebuild →
   configcontrole → `wrangler deploy --env production` → healthcheck). Eerst
-  `npm run deploy -- --dry-run`, dan bevestiging van Rube. Nooit `wrangler deploy` zonder
+  `npm run deploy:dry-run`, dan bevestiging van Rube. Nooit `wrangler deploy` zonder
   `--env production`. Nieuwe migratie: `npm run db:migrate:remote` (na bevestiging).
 - Niets aanmaken in Cloudflare zonder bevestiging per stap.
-- Noodpaden: `npm run reopen-registration -- --remote` (passkey-herstel, code alleen in de
-  eigen terminal) en `npm run revoke-oauth -- --remote` (alle connector-toegangen weg).
+- Noodpaden: `npm run reopen-registration:remote` (passkey-herstel, code alleen in de
+  eigen terminal) en `npm run revoke-oauth:remote` (alle connector-toegangen weg).
 - Lokaal: `npm run dev` op http://localhost:5180 (luistert op `::1`; curl via
   `http://[::1]:5180`), `npm run test:api` (Postman), `npm run mcp:smoke` (MCP-testclient).
 
@@ -205,7 +205,7 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   `/mcp` zonder token 401 geeft en met een geldig token werkt zonder Origin-header.
 - Eerste deploy naar Cloudflare (`wrangler login` doe jij zelf).
 - Passkeys zijn gebonden aan de RP-ID: de lokale passkey (RP-ID `localhost`) werkt niet
-  in productie. Eerste setup in productie = `npm run reopen-registration -- --remote` op
+  in productie. Eerste setup in productie = `npm run reopen-registration:remote` op
   de remote D1, daarna 2 passkeys registreren (gsm + laptop) vóór de registratie sluit.
 - RP-ID en origin komen uit config, niet hardcoded: `APP_ORIGIN` en `RP_ID` in
   `worker/wrangler.jsonc` (lokaal) en `env.production.vars` (productie).
@@ -219,6 +219,58 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   Claude kan `ping` aanroepen (2026-11-19, ook `list_exercises` en `get_next_targets`).
 
 ## Fase 4 — PWA: kracht loggen, offline-first
+Opgesplitst (beslissing Rube 2026-11-19); elke deelstap afgerond, getest, gemerged en (na
+bevestiging) gedeployd vóór de volgende:
+- **4a — minimaal bruikbaar:** één workout loggen vanuit een sjabloon, volledig offline.
+  Klaar als: Rube logt een workout op de gsm in vliegtuigmodus en die synct zodra er weer
+  verbinding is (getest op productie). Deelstappen (elk test-first, commit per stap):
+  1. Lokale opslag: `dexie@4.4.7` (IndexedDB) met dezelfde rijvormen als `/core/rows.ts`
+     (incl. `updatedAt`/`deletedAt`), plus outbox, foutenlijst, cursor en clockOffset.
+     Tests met `fake-indexeddb`.
+  2. Sync-motor: push uit de outbox + pull in één `/api/sync`, `planAfterSync` toepassen,
+     pull samenvoegen met `incomingWins`, `syncedNow` voor elke write; triggers: online,
+     app openen, na elke gelogde set, retry met backoff. Getest tegen de echte Worker.
+  3. Logscherm (één duim): sjabloondag kiezen → per oefening "S1 32 kg · 6–10" uit
+     `nextTargets` (lokaal, offline), invoer gewicht/reps/RIR(opt.)/notitie met grote +/–;
+     geen vorige reps. Zichtbare foutenlijst voor "validation"-rijen.
+  4. Service worker volgens de regels hieronder (precache app-shell, `/api/*` network-only,
+     nieuwe versie vervangt de oude), installeerbaar (manifest, iconen).
+  5. Deploy + test op de gsm in vliegtuigmodus.
+  Beslist (2026-11-19): minimale sjablooneditor in 4a (dag aanmaken, oefening toevoegen en
+  verwijderen, sets + één range + stapgrootte per oefening; geldt in alle sjablonen).
+  Stand 2026-11-19 (lokaal, op `fase-4-pwa`): stap 1–4 klaar.
+  - Lokaal getest in de browser tegen de echte Worker: sjabloon maken, training starten,
+    sets loggen (+/– op de stap, W-opwarmsets), herladen = training loopt door.
+  - Service worker getest met de gebouwde app (`vite preview`, launch-config `web-preview`):
+    server gestopt → app opent uit de cache, set offline gelogd, server terug → set synct.
+  - Les: de assetserver stuurt `Vary: Origin`; zonder `ignoreVary` vond de SW de bundel
+    offline niet (lege pagina). Regressietest in web/test/sw-routing.test.ts.
+  Nog: stap 5 (migratie 0006 remote, deploy, test op de gsm in vliegtuigmodus).
+- **4b:** beheer van oefeningen en sjablonen (incl. toggle "zelfde range voor alle sets")
+  + startgewicht per oefening.
+- **4c:** historie per oefening met PR's en volume.
+- **Stand 4b + 4c (2026-12-18, branch `fase-4bc`, vertrekt van `fase-5-lichaam`):** klaar,
+  nog niet in productie.
+  - 4c, logica in `web/src/stats/stats.ts` (alles via /core): historie per oefening (nieuwste
+    eerst, W vóór S, reps/RIR/notitie, set die het PR houdt gemarkeerd), PR's per aantal
+    reps, oefeningen op laatst getraind; weekvolume per ISO-week (ma–zo, Brussel) met
+    vorige/volgende week. Schermen "Historie & PR's" en "Weekvolume" (balken met getal).
+    Het logscherm toont nog steeds GEEN vorige reps.
+  - 4b, één oefening-editor (`web/src/exercises/`) voor eigen én seed-oefeningen: naam,
+    stapgrootte, startgewicht, sets, toggle "zelfde range voor alle sets" (uit = range per
+    set), primaire/secundaire spiergroepen (ook nieuwe). Verwijderen = tombstone + van alle
+    dagen gehaald; gelogde sets blijven. Scherm "Oefeningen".
+  - Sjablooneditor: dagen herschikken (posities 0, 1, 2… opnieuw genummerd), hernoemen,
+    verwijderen; oefeningen herschikken; "Bewerken" opent de volledige editor (de oude
+    snelle Sets/range-editor zette altijd "zelfde range" terug aan en is vervangen);
+    nieuwe oefening rechtstreeks vanuit de zoekbalk, komt meteen op de dag.
+  - Tests: 6 (stats) + 8 (editor, incl. S1 6–8 / S2 8–12 → 32,5 / 30 via nextTargets);
+    bewust gebroken → rood. In de browser getest (gsm-formaat) met testtrainingen via
+    import: historie/PR's, weekvolume (borst 2, schouders/triceps 1, opwarmset telt niet),
+    oefening met range per set aangemaakt (server = app), dag + oefeningen herschikt,
+    hernoemd en verwijderd; testdata via de app zelf weer gewist.
+
+Details:
 - Service worker (app-shell precache), Dexie + sync-queue (retry met backoff).
 - Service-worker-regels (2026-11-18):
   * Een nieuwe versie vervangt de oude altijd: `skipWaiting()` + `clients.claim()`, plus
@@ -247,15 +299,65 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
 - ✅ Gewicht en metingen loggen; grafieken tonen correct 7-daags gemiddelde;
   export CSV/JSON is opnieuw te importeren (round-trip identiek);
   invoer accepteert `,` en `.`.
+- **Stand 2026-12-18 (branch `fase-5-export`, vertrekt van `fase-6-mcp-lezen`): export en
+  import klaar**, nog niet in productie. Gewicht/metingen/batch-UI volgen nog.
+  - Formaat (`core/src/export.ts`, puur): JSON = één bestand met alle tabellen; CSV = ZIP
+    (`core/src/zip.ts`, zonder afhankelijkheden) met één CSV per tabel, voor Excel (BE):
+    BOM, `;`, decimale komma, lijsten/objecten als JSON in de cel, leeg = null. Altijd
+    inclusief tombstones, zodat export → import exact dezelfde data geeft.
+  - Import (.json, de CSV-ZIP of losse CSV's, ook met `,` als scheidingsteken): elke rij
+    door `parseRow`; ongeldige rijen worden getoond en NIET geïmporteerd, de rest wel.
+    Daarna last-write-wins tegen de lokale versie (`planImport`): een oudere export
+    overschrijft nooit nieuwere data, dubbel importeren verandert niets. Opslaan via
+    `saveRows`, dus het gaat mee met de sync.
+  - Scherm "Gegevens" (startscherm → "Gegevens (export / import)"), werkt offline.
+  - Tests: 14 in /core (round-trip JSON en CSV met lastige tekst, LWW, ZIP met CRC),
+    5 in /web op fake-indexeddb (toestel A → toestel B identiek). Bewust gebroken op 3
+    plekken → rood. In de browser getest: export 73 rijen (JSON + ZIP), herimport = 146
+    ongewijzigd, nieuwe meting via import → op de server, ongeldige rij zichtbaar gemeld,
+    tombstone via import → weg op de server; geen consolefouten.
+  - Bekend: meldingen van zod zijn deels Engels (bv. "Too small"), zoals al in de
+    foutenlijst van de sync.
+- **Stand 2026-12-18 (branch `fase-5-lichaam`, vertrekt van `fase-5-export`): lichaam,
+  metingen en batchcalculator klaar** (nog niet in productie). Fase 5 is daarmee compleet.
+  - Logica puur in `web/src/body/body.ts`: één gewicht per dag en één meting per dag+plek
+    (opnieuw invullen = vervangen, zelfde id), fase op dezelfde startdatum = aanpassen,
+    plekken genormaliseerd ("Taille " = "taille") en uitbreidbaar door te typen, formules
+    met unieke naam; komma én punt; verwijderen = tombstone.
+  - Grafiek zonder bibliotheek (`chart.ts` = model, `TimeChart.tsx` = SVG): punten per
+    dag, 7-daags gemiddelde als lijn, bulk/cut-zones met label, één y-as, tikken = crosshair
+    met waarden; de tabel eronder is de tabelweergave. Kleuren gevalideerd op de kaart
+    (#15181d) met de dataviz-validator: lijn #338ced, bulk #00a888, cut #e76624.
+  - Schermen Lichaam (gewicht, huidige fase: kg/week, op schema, weken tot doel; fases
+    beheren), Metingen, Supplementen (testgeval: 17 porties, 297,5 g, 170,0/54,4/42,5/30,6).
+  - Tests: 10 (logica) + 4 (grafiekmodel); bewust gebroken → rood. In de browser getest
+    (gsm-formaat) met 35 dagen testgewicht via import: zones, lijn, crosshair, invullen
+    met komma vervangt de meting van vandaag, ongeldige invoer gemeld, server = app
+    (gemiddelde 79,12, cut op schema), formule aanmaken; testdata daarna weer gewist.
 
 ## Fase 6 — Volledige MCP-toolset
 - Alle LEEStools uit CLAUDE.md, op dezelfde `/core` + D1-laag (via `readOnlyDb`).
   Schrijftools pas na een nieuwe, expliciete beslissing (CLAUDE.md: MCP v1 alleen lezend).
+- **Stand 2026-12-18 (branch `fase-6-mcp-lezen`, vertrekt van `fase-7-backup`):** alle
+  leestools gebouwd, nog niet in productie. 12 tools, allemaal `readOnlyHint`:
+  `ping`, `list_exercises`, `list_templates` (nieuw: schema's met dagen en oefeningen),
+  `get_next_targets` (`exercise` OF `template_day`, naam/schema+naam/id/deelstring),
+  `get_exercise_history`, `get_prs`, `get_workouts` (from/to, standaard 30 dagen, datum in
+  Brusselse tijd), `get_weekly_volume` (ISO-week, standaard deze week), `get_bodyweight`
+  (7-daags gemiddelde), `get_phases` ("ligt mijn cut op schema?": tempo/week, `onTrack`,
+  weken tot doel), `get_measurements`, `calculate_batch` (formule op naam of losse
+  ingrediënten; rekent alleen).
+  - De leeslogica zit nu in `worker/src/reads.ts`, gedeeld door de REST-API en MCP: tests
+    bewijzen dat elke tool exact hetzelfde antwoordt als de app (`worker/test/mcp-tools.test.ts`).
+  - Bewust gebroken (UTC i.p.v. Brussel, geen deelstring, from > to) → telkens rood.
+  - `npm run mcp:smoke` (officiële MCP-client + echte OAuth tegen `npm run dev`) roept elke
+    tool aan: alles ok, schrijfpoging geweigerd.
+  - Nog: deploy (na fase 4 en 7), dan in claude.ai de twee "Done when"-vragen stellen.
 - Connector-toegangen tonen + intrekken in Account (2026-11-18): lijst van OAuth-grants
   (client, sinds, laatst gebruikt) via `OAUTH_PROVIDER.listUserGrants('rube')`, knop
   "Intrekken" via `revokeGrant` (trekt ook de tokens in). Let op: een passkey verwijderen
   trekt OAuth-grants NIET in; "Alles intrekken" hoort er dus ook bij.
-- **NOODPAD tot deze UI er is (2026-11-18):** `npm run revoke-oauth -- --remote`
+- **NOODPAD tot deze UI er is (2026-11-18):** `npm run revoke-oauth:remote`
   (productie) of `npm run revoke-oauth` (lokaal). Wist ALLE OAuth-grants en access tokens
   in `OAUTH_KV` via wrangler; clients blijven; toont alleen aantallen. Daarna vraagt
   claude.ai opnieuw toestemming (met je passkey). Kern in `worker/scripts/oauth-revoke.mjs`,
@@ -264,8 +366,13 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
 - Token-levensduur (stand 2026-11-18): access token 1 uur (`accessTokenTTL`), refresh
   token 30 dagen vast vanaf het koppelen (standaard `refreshTokenTTL`, roteert bij elk
   gebruik). Gevolg: de connector in claude.ai vraagt elke 30 dagen opnieuw toestemming.
-  Te beslissen: zo laten, of `refreshTokenIdleTTL` (bv. 30 dagen schuivend, zolang de
-  connector gebruikt wordt).
+  **Beslist 2026-12-18 (Rube): SCHUIVEND.** `refreshTokenIdleTTL` = 30 dagen: elke refresh
+  zet de vervaldatum op 30 dagen na dat gebruik; pas na 30 dagen niet gebruiken vraagt
+  claude.ai opnieuw toestemming. Daarbij bleek dat DCR-clients standaard na een vaste
+  90 dagen vervallen (`clientRegistrationTTL`), wat de keuze zou tenietdoen: die staat nu op
+  "nooit", en de wekelijkse cron wist clients die > 90 dagen geregistreerd zijn zonder
+  levende toegang (`worker/src/oauth/prune.ts`). Tests in `worker/test/mcp.test.ts`
+  (vervaldatum schuift na een refresh; KV-sleutel van de client vervalt niet; opruimregel).
 - ✅ Claude beantwoordt correct "wat is mijn doelgewicht voor bench volgende sessie?"
   en "ligt mijn cut op schema?".
 
@@ -275,9 +382,48 @@ verminkt ze) — gebruik de Write/Edit-tools voor code.
   Sleutel per versie (bv. `backup:2026-11-23T03:00:00Z`); na het schrijven worden alle
   versies behalve de laatste 8 gewist. GEEN R2 (vraagt een betaalmethode; beslissing
   2026-11-18). Grootte bewaken: KV-waarde max. 25 MiB (ruim voldoende voor 1 gebruiker).
-- Restore-script `npm run restore -- [--remote] [versie]`: leest een versie uit
-  `BACKUP_KV` en zet ze terug via hetzelfde upsert-pad (last-write-wins). Daarna geeft
-  een onbekende cursor `fullResync: true` en pushen toestellen hun nieuwere rijen opnieuw.
+- Restore-script `npm run restore` (lokaal) / `npm run restore:remote` (productie): kiest
+  een versie uit `BACKUP_KV` (standaard de nieuwste) en zet ze terug. Daarna geeft een
+  onbekende cursor `fullResync: true` en pushen toestellen hun nieuwere rijen opnieuw.
 - Restore één keer ECHT getest op een lege D1 (lokaal én remote), met vergelijking van
   het aantal rijen per tabel voor en na.
 - PWA installeren op gsm; "Done when"-checklist afwerken.
+
+### Stand fase 7 (2026-12-18, branch `fase-7-backup`, vertrekt van `fase-4-pwa`)
+Back-up en restore zijn gebouwd en lokaal echt getest; nog niet in productie.
+- **Formaat = exacte kopie van de database**, niet de fase 5-export (die bestaat nog niet en
+  is voor de gebruiker bedoeld). Per gesyncte tabel de ruwe D1-rijen (incl. tombstones en
+  `server_seq`) plus de cursor (`sync_state.seq`), in één D1-batch (consistente
+  momentopname). Code: `worker/src/backup.ts` (cron), `worker/scripts/backup-format.mjs`
+  (puur: formaat, controle, opruimen, restore-SQL), `worker/scripts/backup-restore.mjs`.
+- **Restore alleen in een lege database** (enkel de seed): geen rijen buiten `exercises` en
+  een cursor ≤ die van de back-up, anders weigert het script. De rijen krijgen hun
+  ORIGINELE `server_seq` terug en de cursor wordt die van de back-up. Waarom niet via
+  `runSync` (nieuwe seq): een toestel dat ná de back-up synchroniseerde, kan dan op een
+  cursor staan die de herstelde database "kent", krijgt geen `fullResync` en pusht zijn
+  nieuwere rijen nooit opnieuw. Met de originele cursor geldt: toestel achter → gewone
+  pull; toestel voor → `fullResync` en alles komt terug (test in `worker/test/backup.test.ts`).
+- Bij gelijke `updated_at` wint de back-up (dan is het een seed-rij, ook haar `server_seq`
+  wordt een exacte kopie); een seed-rij die in de migraties nieuwer is, blijft staan.
+- SQL per statement ≤ 90 000 bytes (D1-limiet 100 000); kolom- en tabelnamen gecontroleerd,
+  waarden als JSON-letterlijke in `json_each` (aanhalingstekens getest).
+- Na het schrijven: alle `backup:`-sleutels behalve de nieuwste 8 weg; andere sleutels nooit.
+  Te groot (> 25 MiB) = fout, niets geschreven en niets gewist. Log: alleen aantallen.
+- ✅ Lokaal echt getest (2026-12-18): `wrangler dev --test-scheduled` op de dev-database →
+  cron schreef `backup:…` (73 rijen, 23 kB); verse D1 (`migrations apply` in een lege map)
+  → restore met `--persist-to` → aantallen én inhoud van alle 9 tabellen identiek aan de
+  dev-database, cursor 68 = 68; tweede restore op dezelfde database geweigerd.
+- Extra: `npm run backup:file` / `npm run backup:file:remote` maakt dezelfde momentopname
+  (zelfde `SNAPSHOT_SQL` als de cron) als bestand in `/backups` (in .gitignore). Productie
+  wordt daarbij alleen gelezen. Handig vóór een migratie of deploy. Terugzetten met
+  `node worker/scripts/backup-restore.mjs --file <pad>`, en voor een test-D1 in Cloudflare
+  `--remote-config <wrangler-config>` (alleen samen met `--file`).
+- ✅ Remote echt getest (2026-12-18, akkoord Rube: alles mag zolang het gratis is):
+  `npm run backup:file:remote` (productie, cursor 25: 32 oefeningen, 1 sjabloon, 1 dag,
+  2 sessies, 20 sets) → tijdelijke D1 `krachttracker-restore-test` (free plan, WEUR,
+  migraties 0001–0006) → restore met `--remote-config` → aantallen én inhoud van alle
+  9 tabellen identiek aan productie, cursor 25 = 25; tweede restore geweigerd. Daarna is
+  de test-D1 verwijderd (alleen `fitnesstracker` blijft). Productie is alleen gelezen.
+- Nog: deploy (na de gsm-test van fase 4 en de merge naar main), daarna de eerste echte
+  cron in productie afwachten (maandag 03:00 UTC) en controleren dat `backup:…` in
+  `BACKUP_KV` staat.

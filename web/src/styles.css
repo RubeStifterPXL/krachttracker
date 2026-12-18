@@ -190,3 +190,372 @@ button.link {
   align-items: center;
   justify-content: space-between;
 }
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.list li.column {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* Grote, duimvriendelijke stepper: label · – · waarde · + */
+.stepper {
+  display: grid;
+  grid-template-columns: 1fr 56px 3ch 56px;
+  align-items: center;
+  gap: 10px;
+}
+
+.stepper strong {
+  text-align: center;
+  font-size: 1.2rem;
+}
+
+.stepper button.small {
+  width: 56px;
+  min-height: 52px;
+  font-size: 1.4rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.slot.done {
+  flex-direction: row;
+}
+
+input.num {
+  text-align: center;
+  font-size: 1.2rem;
+  padding: 0 6px;
+}
+
+.stepper input.num {
+  width: 100%;
+}
+
+.stepper:has(input.num) {
+  grid-template-columns: 3ch 56px 1fr 56px;
+}
+
+/* Lokale opslagfout: boven elk scherm, zelfde breedte als main. */
+.local-errors {
+  max-width: 528px;
+  margin: max(16px, env(safe-area-inset-top)) auto 0;
+}
+@media (max-width: 560px) {
+  .local-errors {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+}
+
+/* Bestand kiezen (Gegevens): label in de vorm van een knop, het echte input onzichtbaar. */
+label.file-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  border-radius: 12px;
+  width: 100%;
+  border: 1px solid var(--line);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+label.file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+label.file-button:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+/* ── Lichaam, metingen, supplementen (fase 5) ─────────────────────────────────
+   Grafiekkleuren gevalideerd op de kaart (#15181d) met de dataviz-validator:
+   lijn #338ced, bulk #00a888, cut #e76624 (alle checks PASS, 2026-12-18). */
+.choices button.chosen,
+.choices button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.row-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ingredient {
+  display: grid;
+  grid-template-columns: 1fr 7ch;
+  gap: 8px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 8px 4px;
+  border-top: 1px solid var(--line);
+}
+
+.table th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.table td.num {
+  text-align: right;
+}
+
+.table button.link {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.tag-bulk,
+.tag-cut {
+  margin-left: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  color: var(--fg);
+}
+
+.tag-bulk {
+  border-color: #00a888;
+}
+
+.tag-cut {
+  border-color: #e76624;
+}
+
+.good {
+  color: #3ccf8e;
+}
+
+.chart {
+  margin: 8px 0 0;
+}
+
+.chart svg {
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.chart text {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.chart .grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.chart .zone rect {
+  opacity: 0.16;
+}
+
+.chart .zone-bulk rect {
+  fill: #00a888;
+}
+
+.chart .zone-cut rect {
+  fill: #e76624;
+}
+
+.chart .zone text {
+  fill: var(--fg);
+  font-weight: 600;
+}
+
+.chart .point {
+  fill: var(--muted);
+  opacity: 0.75;
+  stroke: var(--card);
+  stroke-width: 1;
+}
+
+.chart .avg {
+  fill: none;
+  stroke: #338ced;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart .cross line {
+  stroke: var(--fg);
+  stroke-opacity: 0.4;
+  stroke-dasharray: 3 3;
+}
+
+.chart .cross circle {
+  fill: var(--muted);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+
+.chart .cross .cross-avg {
+  fill: #338ced;
+}
+
+.chart-legend {
+  display: flex;
+  gap: 14px;
+  color: var(--muted);
+}
+
+.key {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
+.key-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.key-line {
+  width: 16px;
+  height: 2px;
+  background: #338ced;
+}
+
+.chart-readout {
+  min-height: 1.4em;
+  margin-top: 4px;
+}
+
+.chart .connect {
+  fill: none;
+  stroke: var(--muted);
+  stroke-opacity: 0.6;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* ── Fase 4b/4c ─────────────────────────────────────────────────────────────── */
+.choices.wrap {
+  flex-wrap: wrap;
+}
+
+.move {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.move button.small {
+  width: 48px;
+  padding: 0;
+}
+
+.toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  color: var(--fg);
+  min-height: 48px;
+}
+
+.toggle input {
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  accent-color: var(--accent);
+}
+
+.range-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.title-input {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.pr-badge {
+  color: var(--warn);
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.table tr.muted td {
+  color: var(--muted);
+}
+
+.volume {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.volume li {
+  display: grid;
+  grid-template-columns: 9ch 1fr 4ch;
+  align-items: center;
+  gap: 10px;
+}
+
+.volume-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.volume-bar {
+  height: 12px;
+}
+
+.volume-bar i {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: #338ced;
+}
+
+.volume-value {
+  text-align: right;
+}

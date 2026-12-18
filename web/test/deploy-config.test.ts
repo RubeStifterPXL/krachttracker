@@ -62,7 +62,12 @@ describe('deploy-config: productie-ID’s alleen in env.production', () => {
   });
 
   it('scripts die --remote gebruiken, gaan altijd via --env production', () => {
-    for (const file of ['worker/scripts/d1.mjs', 'worker/scripts/revoke-oauth.mjs']) {
+    for (const file of [
+      'worker/scripts/d1.mjs',
+      'worker/scripts/revoke-oauth.mjs',
+      'worker/scripts/backup-restore.mjs',
+      'worker/scripts/backup-file.mjs',
+    ]) {
       const src = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
       expect(src, file).toMatch(/\['--remote', '--env', 'production'\]/);
     }
@@ -74,5 +79,37 @@ describe('deploy-config: productie-ID’s alleen in env.production', () => {
     const src = readFileSync(new URL('../../scripts/deploy.mjs', import.meta.url), 'utf8');
     expect(src).toMatch(/CLOUDFLARE_ENV: 'production'/);
     expect(src).toMatch(/'deploy',[^\]]*'--env', 'production'/);
+  });
+});
+
+describe('PowerShell-veilige scripts (PowerShell 5.1 slikt "--" in: dan draait alles lokaal)', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+
+  it('vaste scripts voor productie en dry-run, zonder "--" op de commandoregel', () => {
+    expect(pkg.scripts['reopen-registration:remote']).toBe(
+      'node worker/scripts/reopen-registration.mjs --remote',
+    );
+    expect(pkg.scripts['revoke-oauth:remote']).toBe(
+      'node worker/scripts/revoke-oauth.mjs --remote',
+    );
+    expect(pkg.scripts['deploy:dry-run']).toBe('node scripts/deploy.mjs --dry-run');
+    expect(pkg.scripts['restore:remote']).toBe('node worker/scripts/backup-restore.mjs --remote');
+    expect(pkg.scripts['backup:file:remote']).toBe('node worker/scripts/backup-file.mjs --remote');
+  });
+
+  it('docs en scriptcommentaren raden nergens "npm run x -- --remote/--dry-run" aan', () => {
+    for (const file of [
+      'CLAUDE.md',
+      'BOUWPLAN.md',
+      'README.md',
+      'scripts/deploy.mjs',
+      'worker/scripts/reopen-registration.mjs',
+      'worker/scripts/revoke-oauth.mjs',
+      'worker/scripts/backup-restore.mjs',
+      'worker/scripts/backup-file.mjs',
+    ]) {
+      const text = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+      expect(text, file).not.toMatch(/npm run [\w:-]+ -- --(remote|dry-run)/);
+    }
   });
 });

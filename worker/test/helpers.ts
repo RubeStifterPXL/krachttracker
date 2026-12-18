@@ -1,7 +1,7 @@
 import type { EntityName, RejectedRow, SessionRow, SetRow } from '@fit/core';
 import { exports } from 'cloudflare:workers';
 
-/** Bankdrukken (stang) uit de seed: range 6–10, stap 2,5 kg, 2 sets. */
+/** Bench press (barbell) uit de seed: range 6–10, stap 2,5 kg, 2 sets. */
 export const BENCH = 'c3cc5582-d983-4756-989d-6be611f6088b';
 export const SEEDED_EXERCISES = 32;
 
@@ -53,7 +53,12 @@ export async function sync(
 }
 
 /** Tijdstip op 5 jan 2026, 18:mm UTC. */
-export const T = (minute: number) => new Date(Date.UTC(2026, 0, 5, 18, minute)).toISOString();
+/**
+ * Tijdstempels voor bewerkingen in tests: NA de hernoeming van de seed (migratie 0005,
+ * updated_at 2026-11-19T00:00Z), anders verliezen ze terecht via last-write-wins, en ver
+ * genoeg in het verleden om nooit als "klok in de toekomst" geweigerd te worden.
+ */
+export const T = (minute: number) => new Date(Date.UTC(2026, 10, 19, 1, minute)).toISOString();
 
 export function sessionRow(
   id: string,
